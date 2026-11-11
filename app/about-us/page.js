@@ -118,6 +118,18 @@ export default function AboutUsPage() {
               <p>
                 We believe in continuous improvement. We listen to community feedback and use it to drive our development roadmap. ZenithFCM is built for you, and we are dedicated to maintaining a transparent, trustworthy, and player-first platform for years to come.
               </p>
+              <p style={{ marginTop: '15px' }}>
+                ZenithFCM is built by the community for the community. You can explore our open-source project on{' '}
+                <a
+                  href="https://github.com/0blank07/zenith-app"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: '#2dd5c0', textDecoration: 'underline' }}
+                >
+                  GitHub
+                </a>
+                .
+              </p>
               <p style={{ marginTop: '20px' }}>
                 Ready to optimize your team? <Link href="/players" style={{ color: '#2dd5c0' }}>Browse the Database</Link> or check out our <Link href="/tools" style={{ color: '#2dd5c0' }}>latest Tools</Link>.
               </p>

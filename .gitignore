@@ -22,9 +22,6 @@ node_modules
 *.previous
 
 # development tools
-tests/
-.github/*
-!.github/copilot-instructions.md
 .junie/
 
 # build output
@@ -51,4 +48,7 @@ FULL-AUDIT-REPORT.md
 audit_content_stats.json
 audit_live_redeem.json
 competitor_data/
-docs/
+
+test-results/
+playwright-report/
+coverage/
