@@ -64,12 +64,6 @@ const nextConfig = {
         destination: '/tools/watchlist',
         permanent: true,
       },
-      // Redirect main /blogs/redeem-codes hub to global, but NOT individual regional blogs
-      {
-        source: '/blogs/redeem-codes',
-        destination: '/fc-mobile-redeem-codes',
-        permanent: true,
-      },
       // Regional redeem code short alias redirects (R2 Homepage Authority Funnel)
       {
         source: '/th',

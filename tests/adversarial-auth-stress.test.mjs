@@ -860,5 +860,28 @@ describe('Adversarial Security & Stress Test Suite', () => {
       const location = res.headers.get('location');
       assert.ok(location.includes('/admin'));
     });
+
+    it('middleware returns 410 Gone for /blogs/redeem-codes and its subpaths to prevent doorway spillover', async () => {
+      const gonePathsToTest = [
+        '/blogs/redeem-codes',
+        '/blogs/redeem-codes/',
+        '/blogs/redeem-codes/expired-march-code'
+      ];
+
+      for (const route of gonePathsToTest) {
+        const testUrl = new URL(route, 'http://localhost:3000');
+        const req = {
+          nextUrl: testUrl,
+          method: 'GET',
+          cookies: { get: () => null },
+          headers: new Headers(),
+          url: testUrl.toString()
+        };
+
+        const res = await middleware(req);
+        assert.ok(res, `Route "${route}" must produce a response from middleware`);
+        assert.equal(res.status, 410, `Route "${route}" must return 410 Gone, got ${res.status}`);
+      }
+    });
   });
 });

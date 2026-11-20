@@ -12,10 +12,27 @@ const tunnelTarget = '127.0.0.1:5432';
 const useDirectDatabase = process.env.ZENITH_DB_DIRECT === 'true' || projectRoot === '/var/www/zenith';
 
 function run(command, args, options = {}) {
+  const { timeoutMs, ...spawnOptions } = options;
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { stdio: 'inherit', ...options });
-    child.once('error', reject);
+    const child = spawn(command, args, { stdio: 'inherit', ...spawnOptions });
+    let timer = null;
+
+    if (timeoutMs) {
+      timer = setTimeout(() => {
+        child.kill('SIGTERM');
+        setTimeout(() => {
+          if (child.exitCode === null) child.kill('SIGKILL');
+        }, 2000);
+        reject(new Error(`${command} timed out after ${timeoutMs}ms`));
+      }, timeoutMs);
+    }
+
+    child.once('error', (err) => {
+      if (timer) clearTimeout(timer);
+      reject(err);
+    });
     child.once('exit', (code, signal) => {
+      if (timer) clearTimeout(timer);
       if (code === 0) resolve();
       else reject(new Error(`${command} exited with ${signal ? `signal ${signal}` : `code ${code}`}`));
     });
@@ -96,7 +113,11 @@ async function main() {
     }
 
     if (mode === 'build') {
-      await run(process.execPath, ['scripts/fix-database-urls.mjs'], { cwd: projectRoot, env });
+      try {
+        await run(process.execPath, ['scripts/fix-database-urls.mjs'], { cwd: projectRoot, env, timeoutMs: 25000 });
+      } catch (err) {
+        console.warn(`[AUTO-FIX] Skipped: ${err.message}. Proceeding with build...`);
+      }
     }
     await run(process.execPath, ['node_modules/next/dist/bin/next', mode], { cwd: projectRoot, env });
   } finally {

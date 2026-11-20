@@ -66,10 +66,11 @@ export async function middleware(request) {
     '/ru/fc-mobile-promo-code',
     '/my/fc-mobile-redeem-codes',
     '/es/codigos-de-canje-de-fc-mobile',
-    '/shard-calculator'
+    '/shard-calculator',
+    '/blogs/redeem-codes'
   ];
   
-  if (gonePaths.includes(pathname) || pathname.startsWith('/blogs/redeem-codes/')) {
+  if (gonePaths.includes(pathname) || pathname.startsWith('/blogs/redeem-codes/') || pathname === '/blogs/redeem-codes') {
     return new NextResponse(null, { status: 410, statusText: 'Gone' });
   }
 
