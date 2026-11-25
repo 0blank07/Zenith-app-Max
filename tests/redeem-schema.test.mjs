@@ -7,6 +7,7 @@ import {
   buildRedeemGameSchema,
   buildRedeemSoftwareSchema,
   buildRedeemOrganizationSchema,
+  dedupeRedeemSchemaEntries,
   serializeJsonLd
 } from '../src/lib/server/redeem-codes/schema.mjs';
 
@@ -96,5 +97,43 @@ describe('Redeem Code Schema Modernization (Google Search Guidelines Alignment)'
     assert.doesNotThrow(() => JSON.parse(serialized));
     assert.ok(!serialized.includes('undefined'));
     assert.ok(!serialized.includes('null'));
+  });
+
+  it('dedupeRedeemSchemaEntries and buildRedeemCollectionSchema deduplicate overlapping active and latest entries', () => {
+    const activeEntry = {
+      id: 'code-1',
+      codeValue: '01COMINGHOME',
+      title: '119-120 OVR England Player Pack',
+      publishedAt: '2026-11-23T19:07:36.577Z',
+      status: 'active',
+      scopeLabel: 'Global'
+    };
+    const expiredEntry = {
+      id: 'code-2',
+      codeValue: 'OLDCODE',
+      title: '1 Draft Voucher And 100 Rank Up Tokens',
+      publishedAt: '2026-11-17T22:21:00.000Z',
+      status: 'expired',
+      scopeLabel: 'Global'
+    };
+
+    const deduped = dedupeRedeemSchemaEntries([activeEntry, activeEntry, expiredEntry]);
+    assert.equal(deduped.length, 2);
+    assert.equal(deduped[0].id, 'code-1');
+    assert.equal(deduped[1].id, 'code-2');
+
+    const collection = buildRedeemCollectionSchema({
+      title: 'FC Mobile Redeem Codes',
+      description: 'Active and expired FC Mobile codes.',
+      path: '/fc-mobile-redeem-codes',
+      entries: [activeEntry, activeEntry, expiredEntry],
+      inLanguage: 'en'
+    }, 'https://zenithfcm.com');
+
+    assert.equal(collection.mainEntity.numberOfItems, 2);
+    assert.equal(collection.mainEntity.itemListElement.length, 2);
+    assert.equal(collection.mainEntity.itemListElement[0].position, 1);
+    assert.equal(collection.mainEntity.itemListElement[1].position, 2);
+    assert.equal(collection.mainEntity.itemListElement[1].name, '1 Draft Voucher And 100 Rank Up Tokens');
   });
 });

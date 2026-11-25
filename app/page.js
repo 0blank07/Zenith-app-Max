@@ -15,14 +15,12 @@ import { UNTRADABLE_CARD_BADGE_URL } from './components/image-asset-urls';
 import AdsenseAd from './components/AdsenseAd';
 import Num from './components/Num';
 import { resolvePageSeo, getPageH1Override, PageSeoH1, getPageCustomJsonLd, PageSeoCustomJsonLd } from '../src/lib/server/page-seo-metadata.mjs';
+import { buildHomeDefaultMetadata, buildHomeSchemas } from '../src/lib/server/home-seo.mjs';
+import { serializeJsonLd } from '../src/lib/server/redeem-codes/schema.mjs';
 import { getPlayerCardVariant } from './components/player-detail-utils';
 
 export async function generateMetadata() {
-  const defaultMetadata = {
-    title: 'Zenith - FC Mobile Database and Tools',
-    description: 'The ultimate FC Mobile database, squad builder, and market tools.',
-    alternates: { canonical: '/' }
-  };
+  const defaultMetadata = buildHomeDefaultMetadata(process.env.NEXT_PUBLIC_SITE_URL || 'https://zenithfcm.com');
   return resolvePageSeo('/', defaultMetadata);
 }
 
@@ -76,19 +74,29 @@ function renderDashboardPlayerCard(player, key, index = 0) {
   const optimizedBackground = getOptimizedZenithUrl(cardBackground, 1024);
   const optimizedPlayerImage = getOptimizedZenithUrl(cardImage, 256);
 
+  const playerAriaLabel = `${player.name || 'Player'}${player.ovr && player.ovr > 0 ? ` (${player.ovr} OVR)` : ''}`;
+
   return (
-    <div
+    <Link
       key={key}
-      className="dashboard-player-card"
-      data-player-id={player.playerId}
-      data-player-link={playerPath}
-      data-player-ovr={player.ovr || 0}
-      data-record-id={player.recordId || ''}
-      data-player-name={player.name || ''}
-      data-player-position={player.position || ''}
-      data-player-club={player.club || ''}
-      data-player-nation={player.nation || ''}
+      href={playerPath}
+      data-link=""
+      data-nav-link=""
+      className="dashboard-player-card-link"
+      aria-label={playerAriaLabel}
+      style={{ display: 'block', textDecoration: 'none', color: 'inherit' }}
     >
+      <div
+        className="dashboard-player-card"
+        data-player-id={player.playerId}
+        data-player-link={playerPath}
+        data-player-ovr={player.ovr || 0}
+        data-record-id={player.recordId || ''}
+        data-player-name={player.name || ''}
+        data-player-position={player.position || ''}
+        data-player-club={player.club || ''}
+        data-player-nation={player.nation || ''}
+      >
       <div className="card-container">
         <Image
           src={optimizedBackground}
@@ -165,7 +173,8 @@ function renderDashboardPlayerCard(player, key, index = 0) {
           </div>
         )}
       </div>
-    </div>
+      </div>
+    </Link>
   );
 }
 
@@ -189,12 +198,20 @@ export default async function HomePage() {
 
   const h1Heading = await getPageH1Override('/');
   const customJsonLd = await getPageCustomJsonLd('/');
+  const homeSchemas = buildHomeSchemas(process.env.NEXT_PUBLIC_SITE_URL || 'https://zenithfcm.com');
 
   return (
     <>
       <div id="toast-container" />
       <SiteChrome activeView="home" showSlider={true}>
-        <PageSeoH1 heading={h1Heading} />
+        <PageSeoH1 heading={h1Heading || 'ZenithFCM — FC Mobile Database, Squad Builder & Redeem Codes'} />
+        {homeSchemas.map((schema, index) => (
+          <script
+            key={`home-schema-${index}`}
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: serializeJsonLd(schema) }}
+          />
+        ))}
         <PageSeoCustomJsonLd schema={customJsonLd} />
         <main className="main-content">
           <div id="dashboard-view" className="view active">

@@ -375,6 +375,8 @@ export default function HomeDashboardInteractions() {
       const handleCardClick = (event) => {
         const card = event.target?.closest?.('.dashboard-player-card[data-player-id]');
         if (!card) return;
+        // Cards wrapped in <Link> navigate natively without duplicate router.push calls.
+        if (event.defaultPrevented || card.closest('a[href]')) return;
         const playerPath = card.getAttribute('data-player-link');
         if (playerPath) {
           navigate(playerPath);

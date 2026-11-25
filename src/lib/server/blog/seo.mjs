@@ -80,6 +80,7 @@ function buildMetadata({
   keywords = [],
   image,
   noIndex = false,
+  follow = !noIndex,
   openGraphType = 'website',
   article = null
 } = {}) {
@@ -93,7 +94,7 @@ function buildMetadata({
     },
     robots: {
       index: !noIndex,
-      follow: !noIndex
+      follow: Boolean(follow)
     },
     openGraph: {
       title,
@@ -168,13 +169,15 @@ export function buildBlogTagRouteMetadata(pageData, { tagSlug, page = 1 } = {}) 
     pageData?.description ||
     `FC Mobile ${tagName} guides, news, reviews, and market analysis from Zenith.`;
 
+  // Tag archives are thin taxonomy pages (often 1 post per tag); keep links crawlable without indexing them.
   return buildMetadata({
     title: `${tagName} | Zenith Blogs${pageSuffix(page)}`,
     description,
     canonicalPath: buildCanonicalPath(`/blogs/tag/${encodeURIComponent(tagSlug)}`, page),
     keywords: [tagName, 'FC Mobile', 'Zenith Blogs'],
     image: pageData?.posts?.[0]?.coverImage,
-    noIndex: pageData?.availability?.isConfigured === false || !pageData
+    noIndex: true,
+    follow: true
   });
 }
 
@@ -260,27 +263,51 @@ function getPublishedCategoryEntries(posts) {
   return [...categoryMap.values()];
 }
 
-function getPublishedTagEntries(posts) {
-  const tagMap = new Map();
-
-  for (const post of posts) {
-    for (const tag of Array.isArray(post.tags) ? post.tags : []) {
-      const slug = toText(tag?.slug);
-      if (!slug) continue;
-
-      const current = tagMap.get(slug);
-      const nextDate = new Date(post.updatedAt || post.publishedAt || post.createdAt || Date.now());
-
-      if (!current || nextDate > current.lastModified) {
-        tagMap.set(slug, {
-          slug,
-          lastModified: nextDate
-        });
-      }
+/**
+ * Build sitemap entries from preloaded blog categories and posts,
+ * excluding thin tag archives and retired `redeem-codes` paths.
+ */
+export function buildBlogSitemapEntriesFromData({ categories = [], posts = [], rawEnv = process.env } = {}) {
+  const latestDate = resolveLatestDate(posts);
+  const entries = [
+    {
+      url: toAbsoluteBlogUrl('/blogs', rawEnv),
+      lastModified: latestDate,
+      changeFrequency: 'daily',
+      priority: 0.85
     }
+  ];
+
+  const publishedCategories = getPublishedCategoryEntries(posts);
+  const publishedCategorySlugs = new Set(publishedCategories.map((entry) => entry.slug));
+
+  for (const category of categories) {
+    if (category.slug === 'redeem-codes') continue;
+    if (!publishedCategorySlugs.has(category.slug)) continue;
+    const matched = publishedCategories.find((entry) => entry.slug === category.slug);
+
+    entries.push({
+      url: toAbsoluteBlogUrl(`/blogs/${encodeURIComponent(category.slug)}`, rawEnv),
+      lastModified: matched?.lastModified || latestDate,
+      changeFrequency: 'daily',
+      priority: 0.8
+    });
   }
 
-  return [...tagMap.values()];
+  for (const post of posts) {
+    const categorySlug = toText(post?.category?.slug);
+    const slug = toText(post?.slug);
+    if (!categorySlug || !slug || categorySlug === 'redeem-codes') continue;
+
+    entries.push({
+      url: toAbsoluteBlogUrl(`/blogs/${encodeURIComponent(categorySlug)}/${encodeURIComponent(slug)}`, rawEnv),
+      lastModified: new Date(post.updatedAt || post.publishedAt || post.createdAt || Date.now()),
+      changeFrequency: 'weekly',
+      priority: 0.75
+    });
+  }
+
+  return entries;
 }
 
 export async function getBlogSitemapEntries(rawEnv = process.env) {
@@ -296,55 +323,7 @@ export async function getBlogSitemapEntries(rawEnv = process.env) {
       listAllPublishedBlogsForSitemap()
     ]);
 
-    const latestDate = resolveLatestDate(posts);
-    const entries = [
-      {
-        url: toAbsoluteBlogUrl('/blogs', rawEnv),
-        lastModified: latestDate,
-        changeFrequency: 'daily',
-        priority: 0.85
-      }
-    ];
-
-    const publishedCategories = getPublishedCategoryEntries(posts);
-    const publishedCategorySlugs = new Set(publishedCategories.map((entry) => entry.slug));
-
-    for (const category of categories) {
-      if (category.slug === 'redeem-codes') continue;
-      if (!publishedCategorySlugs.has(category.slug)) continue;
-      const matched = publishedCategories.find((entry) => entry.slug === category.slug);
-
-      entries.push({
-        url: toAbsoluteBlogUrl(`/blogs/${encodeURIComponent(category.slug)}`, rawEnv),
-        lastModified: matched?.lastModified || latestDate,
-        changeFrequency: 'daily',
-        priority: 0.8
-      });
-    }
-
-    for (const tag of getPublishedTagEntries(posts)) {
-      entries.push({
-        url: toAbsoluteBlogUrl(`/blogs/tag/${encodeURIComponent(tag.slug)}`, rawEnv),
-        lastModified: tag.lastModified,
-        changeFrequency: 'weekly',
-        priority: 0.65
-      });
-    }
-
-    for (const post of posts) {
-      const categorySlug = toText(post?.category?.slug);
-      const slug = toText(post?.slug);
-      if (!categorySlug || !slug || categorySlug === 'redeem-codes') continue;
-
-      entries.push({
-        url: toAbsoluteBlogUrl(`/blogs/${encodeURIComponent(categorySlug)}/${encodeURIComponent(slug)}`, rawEnv),
-        lastModified: new Date(post.updatedAt || post.publishedAt || post.createdAt || Date.now()),
-        changeFrequency: 'weekly',
-        priority: 0.75
-      });
-    }
-
-    return entries;
+    return buildBlogSitemapEntriesFromData({ categories, posts, rawEnv });
   } catch (error) {
     console.error('[blog-seo] sitemap generation failed', {
       message: error instanceof Error ? error.message : String(error)

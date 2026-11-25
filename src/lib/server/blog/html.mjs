@@ -164,6 +164,39 @@ function sanitizeIframeSource(value) {
   }
 }
 
+function normalizeHostname(hostname) {
+  return toText(hostname).trim().toLowerCase().replace(/^www\./, '');
+}
+
+function getInternalHostnames() {
+  const hosts = new Set(['zenithfcm.com']);
+  const configuredSiteUrl = toText(process.env.NEXT_PUBLIC_SITE_URL).trim();
+
+  if (configuredSiteUrl) {
+    try {
+      const host = normalizeHostname(new URL(configuredSiteUrl).hostname);
+      if (host) hosts.add(host);
+    } catch {
+      // Ignore malformed env URL and keep default internal host
+    }
+  }
+
+  return hosts;
+}
+
+function isExternalHttpUrl(href) {
+  if (!/^https?:\/\//i.test(href)) {
+    return false;
+  }
+
+  try {
+    const host = normalizeHostname(new URL(href).hostname);
+    return !getInternalHostnames().has(host);
+  } catch {
+    return true;
+  }
+}
+
 function extractAttributes(token) {
   const attributes = new Map();
   const attributePattern = /([^\s"'<>\/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
@@ -207,8 +240,8 @@ function sanitizeTagAttributes(tagName, attributes) {
       sanitizedAttributes.push(`title="${escapeAttribute(title)}"`);
     }
 
-    const isExternal = /^https?:\/\//i.test(href);
-    if (isExternal) {
+    // Only mark third-party HTTP(S) URLs nofollow so internal blog links pass link equity.
+    if (isExternalHttpUrl(href)) {
       sanitizedAttributes.push('target="_blank"');
       sanitizedAttributes.push('rel="noopener noreferrer nofollow"');
     }

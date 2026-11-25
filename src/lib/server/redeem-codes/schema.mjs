@@ -189,6 +189,32 @@ export function buildRedeemOrganizationSchema(
   });
 }
 
+/**
+ * Deduplicate redeem code entries (preserving first occurrence) before building ItemList schema.
+ */
+export function dedupeRedeemSchemaEntries(entries = []) {
+  if (!Array.isArray(entries) || !entries.length) {
+    return [];
+  }
+
+  const seen = new Set();
+  const deduped = [];
+
+  for (const entry of entries) {
+    if (!entry || typeof entry !== 'object') continue;
+    const id = toText(entry.id);
+    const key = id
+      ? `id:${id}`
+      : `meta:${toText(entry.codeValue)}|${toText(entry.title)}|${toText(entry.publishedAt)}|${toText(entry.status)}`;
+
+    if (seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(entry);
+  }
+
+  return deduped;
+}
+
 export function buildRedeemCollectionSchema(
   { title, description, path, entries = [], inLanguage = '' } = {},
   siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://zenithfcm.com'
@@ -197,8 +223,9 @@ export function buildRedeemCollectionSchema(
   if (!normalizedPath) return null;
 
   const resolvedSiteUrl = toText(siteUrl) || 'https://zenithfcm.com';
-  const normalizedEntries = Array.isArray(entries) ? entries : [];
+  const normalizedEntries = dedupeRedeemSchemaEntries(entries);
   const listEntries = normalizedEntries
+    .filter((entry) => toText(entry?.title))
     .map((entry, index) => ({
       '@type': 'ListItem',
       position: index + 1,
@@ -208,8 +235,7 @@ export function buildRedeemCollectionSchema(
         { '@type': 'PropertyValue', name: 'status', value: toText(entry?.status) },
         { '@type': 'PropertyValue', name: 'scope', value: toText(entry?.scopeLabel) }
       ]
-    }))
-    .filter((entry) => entry.name);
+    }));
   const modifiedCandidates = normalizedEntries
     .map((entry) => toText(entry?.updatedAt || entry?.publishedAt || entry?.expiresAt))
     .filter(Boolean)

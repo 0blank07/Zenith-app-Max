@@ -8,6 +8,7 @@ import {
   buildRedeemCollectionSchema,
   buildRedeemGameSchema,
   buildRedeemOrganizationSchema,
+  dedupeRedeemSchemaEntries,
   serializeJsonLd
 } from '../../../src/lib/server/redeem-codes/schema.mjs';
 import {
@@ -54,7 +55,10 @@ async function renderRedeemRoutePage(routeConfig, searchParams = {}) {
     search,
     section
   });
-  const schemaEntries = [...(pageData?.activeCodes || []), ...(pageData?.latestCodes || [])].slice(0, 30);
+  const schemaEntries = dedupeRedeemSchemaEntries([
+    ...(pageData?.activeCodes || []),
+    ...(pageData?.latestCodes || [])
+  ]).slice(0, 30);
   const schemaLanguage = resolveSchemaLanguage(routeConfig);
   const collectionDescription = [routeConfig.intro, routeConfig.globalCodeNote].filter(Boolean).join(' ');
   const schemaKeyBase = sanitizeSchemaKey(routeConfig.key || REDEEM_ROUTE_KEY.GLOBAL);

@@ -33,3 +33,21 @@ test('stripRichTextHtml decodes nested html entities into readable text', () => 
   const text = stripRichTextHtml('<p>Tom &amp;amp; Jerry&nbsp; </p>');
   assert.equal(text, 'Tom & Jerry');
 });
+
+test('sanitizeRichTextHtml strips rel="nofollow" and target="_blank" from internal zenithfcm.com links while preserving them on external links', () => {
+  const html = sanitizeRichTextHtml(
+    '<p>' +
+      '<a href="https://zenithfcm.com/player/kewell-122-3106657" target="_blank" rel="noopener noreferrer nofollow">Kewell</a> ' +
+      '<a href="https://www.zenithfcm.com/blogs/reviews/garrincha" rel="nofollow">Garrincha</a> ' +
+      '<a href="/fc-mobile-redeem-codes">Codes</a> ' +
+      '<a href="https://redeem.fcm.ea.com/">EA Redeem</a>' +
+    '</p>'
+  );
+
+  assert.ok(html.includes('<a href="https://zenithfcm.com/player/kewell-122-3106657">Kewell</a>'));
+  assert.ok(html.includes('<a href="https://www.zenithfcm.com/blogs/reviews/garrincha">Garrincha</a>'));
+  assert.ok(html.includes('<a href="/fc-mobile-redeem-codes">Codes</a>'));
+  assert.ok(
+    html.includes('<a href="https://redeem.fcm.ea.com/" target="_blank" rel="noopener noreferrer nofollow">EA Redeem</a>')
+  );
+});
