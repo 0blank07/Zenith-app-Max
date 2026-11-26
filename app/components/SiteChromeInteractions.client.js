@@ -79,5 +79,41 @@ export default function SiteChromeInteractions() {
     };
   }, []);
 
+  useEffect(() => {
+    const rootStyle = document.documentElement.style;
+    const mobileNav = document.querySelector('.mobile-nav');
+    const stickyBanner = document.querySelector('.stake-sticky-banner');
+    if (!stickyBanner) return undefined;
+
+    const syncBottomDockMetrics = () => {
+      const mobileNavVisible = mobileNav && window.getComputedStyle(mobileNav).display !== 'none';
+      const mobileNavHeight = mobileNavVisible ? Math.ceil(mobileNav.getBoundingClientRect().height) : 0;
+      const bannerHeight = Math.ceil(stickyBanner.getBoundingClientRect().height);
+      const totalClearance = mobileNavHeight + bannerHeight;
+
+      rootStyle.setProperty('--zenith-mobile-nav-height', `${mobileNavHeight}px`);
+      rootStyle.setProperty('--zenith-sticky-banner-height', `${bannerHeight}px`);
+      rootStyle.setProperty('--zenith-bottom-dock-clearance', `${totalClearance}px`);
+    };
+
+    syncBottomDockMetrics();
+
+    let resizeObserver = null;
+    if (typeof ResizeObserver === 'function') {
+      resizeObserver = new ResizeObserver(syncBottomDockMetrics);
+      resizeObserver.observe(stickyBanner);
+      if (mobileNav) resizeObserver.observe(mobileNav);
+    }
+    window.addEventListener('resize', syncBottomDockMetrics, { passive: true });
+
+    return () => {
+      resizeObserver?.disconnect();
+      window.removeEventListener('resize', syncBottomDockMetrics);
+      rootStyle.removeProperty('--zenith-mobile-nav-height');
+      rootStyle.removeProperty('--zenith-sticky-banner-height');
+      rootStyle.removeProperty('--zenith-bottom-dock-clearance');
+    };
+  }, []);
+
   return null;
 }

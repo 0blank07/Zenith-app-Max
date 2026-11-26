@@ -2,7 +2,7 @@
 
 .toastContainer {
   position: fixed;
-  bottom: 24px;
+  bottom: calc(var(--zenith-bottom-dock-clearance, 0px) + 24px);
   right: 24px;
   z-index: 16000;
   max-width: min(92vw, 420px);
@@ -99,7 +99,7 @@
 
 @media (max-width: 600px) {
   .toastContainer {
-    bottom: 74px; /* Above mobile bottom navigation bar */
+    bottom: calc(var(--zenith-bottom-dock-clearance, 74px) + 12px); /* Above mobile bottom navigation bar and sticky banner */
     left: 16px;
     right: 16px;
     max-width: calc(100vw - 32px);

@@ -1,3 +1,36 @@
+:root {
+  --zenith-mobile-nav-height: 0px;
+  --zenith-sticky-banner-height: 0px;
+  --zenith-bottom-dock-clearance: 0px;
+}
+
+html:has(.stake-sticky-banner) {
+  --zenith-sticky-banner-height: 103px;
+  --zenith-bottom-dock-clearance: var(--zenith-sticky-banner-height);
+  scroll-padding-bottom: calc(var(--zenith-bottom-dock-clearance) + 16px);
+}
+
+body:has(.stake-sticky-banner) footer.zenith-footer .zenith-footer-sub {
+  padding-bottom: calc(30px + var(--zenith-sticky-banner-height, 103px));
+}
+
+@media (max-width: 767px) {
+  html:has(.stake-sticky-banner) {
+    --zenith-mobile-nav-height: calc(65px + env(safe-area-inset-bottom, 0px));
+    --zenith-sticky-banner-height: 59px;
+    --zenith-bottom-dock-clearance: calc(var(--zenith-mobile-nav-height) + var(--zenith-sticky-banner-height));
+  }
+
+  body:has(.stake-sticky-banner) footer.zenith-footer .zenith-footer-sub {
+    padding: 30px 24px calc(24px + var(--zenith-bottom-dock-clearance));
+  }
+
+  body:has(.stake-sticky-banner) .tools-sheet {
+    bottom: calc(var(--zenith-bottom-dock-clearance) + 10px);
+    max-height: calc(100dvh - var(--zenith-bottom-dock-clearance) - 90px);
+  }
+}
+
 html, body {
   margin: 0;
   padding: 0;

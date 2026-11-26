@@ -1,4 +1,5 @@
 import SiteFooter from './SiteFooter';
+import StakeStickyBanner from './StakeStickyBanner';
 import Image from 'next/image';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
@@ -121,6 +122,8 @@ export default function SiteChrome({ activeView = '', showSlider = false, childr
       {children}
 
       <MobileNavigation activeView={activeView} />
+
+      <StakeStickyBanner />
 
       <SiteFooter />
 
