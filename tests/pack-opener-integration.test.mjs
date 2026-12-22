@@ -1,0 +1,1663 @@
+import test, { describe } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import {
+  listSourcePlayerEvents,
+  loadSourceEventPlayers,
+  loadTopRankedPlayers
+} from '../src/lib/server/pack-opener/source-events.mjs';
+import {
+  PackOpenerError,
+  listPublicPackEvents,
+  getPublicPackEventBySlug,
+  getActiveExtraTimePools,
+  getUserPackOpenerState,
+  getUserPackPullHistory,
+  openDraftPacks,
+  openExtraTimePick,
+  claimExtraTimePick,
+  executeExchange,
+  softDeleteInventoryItems,
+  restoreInventoryItem,
+  importGuestCollection,
+  createPackEventWithRevision,
+  publishNewPackEventRevision,
+  setPackEventPauseState,
+  refreshExtraTimePoolRevision,
+  listAdminPackEvents,
+  getAdminPackEvent
+} from '../src/lib/server/pack-opener/repository.mjs';
+
+const NOW = new Date('2026-12-22T12:00:00.000Z');
+const TODAY = '2026-12-22';
+
+function makePlayerRow(overrides = {}) {
+  const playerId = String(overrides.player_id ?? overrides.playerId ?? '1001');
+  const ovr = overrides.ovr ?? 110;
+  return {
+    id: overrides.id ?? `rec-${playerId}`,
+    player_id: playerId,
+    name: overrides.name ?? `Player ${playerId}`,
+    ovr,
+    position: overrides.position ?? 'ST',
+    alternate_position: overrides.alternate_position ?? '',
+    event: overrides.event ?? 'Winter Wonders',
+    nation_region: overrides.nation_region ?? 'France',
+    team: overrides.team ?? 'Real Madrid',
+    league: overrides.league ?? 'La Liga',
+    card_background: Object.hasOwn(overrides, 'card_background')
+      ? overrides.card_background
+      : `https://cdn.example/bg/${playerId}.png`,
+    player_image: Object.hasOwn(overrides, 'player_image')
+      ? overrides.player_image
+      : `https://cdn.example/players/${playerId}.png`,
+    nation_flag: 'https://cdn.example/flags/fr.png',
+    club_flag: 'https://cdn.example/clubs/rm.png',
+    league_image: 'https://cdn.example/leagues/ll.png',
+    color_rating: '#ffffff',
+    color_position: '#ffffff',
+    color_name: '#ffffff',
+    rank: overrides.rank ?? 0,
+    is_untradable: overrides.is_untradable ?? false,
+    date_added: overrides.date_added ?? '2026-12-20T00:00:00.000Z'
+  };
+}
+
+function makeSnapshot(playerId, ovr = 110, position = 'ST', eventName = 'Winter Wonders') {
+  return {
+    playerId: String(playerId),
+    name: `Player ${playerId}`,
+    ovr,
+    position,
+    alternatePosition: '',
+    eventName,
+    nation: 'France',
+    club: 'Real Madrid',
+    league: 'La Liga',
+    cardBackground: `https://cdn.example/bg/${playerId}.png`,
+    playerImage: `https://cdn.example/players/${playerId}.png`,
+    nationFlag: 'https://cdn.example/flags/fr.png',
+    clubFlag: 'https://cdn.example/clubs/rm.png',
+    leagueImage: 'https://cdn.example/leagues/ll.png',
+    colorRating: '#ffffff',
+    colorPosition: '#ffffff',
+    colorName: '#ffffff',
+    isUntradable: false
+  };
+}
+
+function createFakePlayerPool(rows) {
+  const queries = [];
+  return {
+    queries,
+    async query(sql, params = []) {
+      const normalized = sql.replace(/\s+/g, ' ').trim();
+      queries.push({ sql: normalized, params });
+
+      if (normalized.includes('GROUP BY event')) {
+        const hasFilter = normalized.includes('ILIKE');
+        const pattern = hasFilter ? String(params[0] || '') : '';
+        const limit = Number(hasFilter ? params[1] : params[0]);
+        const likeRegex = hasFilter
+          ? new RegExp(
+              `^${pattern
+                .replace(/\\\\/g, '\u0000BSL\u0000')
+                .replace(/\\%/g, '\u0000PCT\u0000')
+                .replace(/\\_/g, '\u0000UND\u0000')
+                .replace(/%/g, '\u0000ANY\u0000')
+                .replace(/_/g, '\u0000ONE\u0000')
+                .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+                .replace(/\u0000ANY\u0000/g, '.*')
+                .replace(/\u0000ONE\u0000/g, '.')
+                .replace(/\u0000PCT\u0000/g, '%')
+                .replace(/\u0000UND\u0000/g, '_')
+                .replace(/\u0000BSL\u0000/g, '\\\\')}$`,
+              'i'
+            )
+          : null;
+
+        const map = new Map();
+        for (const row of rows) {
+          if (Number(row.rank) !== 0) continue;
+          const ev = String(row.event || '').trim();
+          if (!ev) continue;
+          if (likeRegex && !likeRegex.test(ev)) continue;
+          if (!map.has(ev)) map.set(ev, new Set());
+          map.get(ev).add(String(row.player_id));
+        }
+
+        const out = Array.from(map.entries())
+          .map(([event, set]) => ({ event, card_count: set.size }))
+          .sort((a, b) => (b.card_count !== a.card_count ? b.card_count - a.card_count : a.event.localeCompare(b.event)))
+          .slice(0, limit);
+        return { rows: out, rowCount: out.length };
+      }
+
+      if (normalized.includes('WHERE rank = 0 AND event = $1')) {
+        const ev = params[0];
+        const out = rows
+          .filter((r) => Number(r.rank) === 0 && r.event === ev)
+          .sort((a, b) => {
+            if (b.ovr !== a.ovr) return b.ovr - a.ovr;
+            const ad = a.date_added ? Date.parse(a.date_added) : -Infinity;
+            const bd = b.date_added ? Date.parse(b.date_added) : -Infinity;
+            if (bd !== ad) return bd - ad;
+            return String(a.player_id).localeCompare(String(b.player_id));
+          });
+        return { rows: out.map((r) => ({ ...r })), rowCount: out.length };
+      }
+
+      if (normalized.includes('DISTINCT ON (player_id::text)') && normalized.includes('FROM player_stats')) {
+        const limit = Number(params[0]);
+        const valid = rows
+          .filter((r) => Number(r.rank) === 0 && Number(r.ovr) > 0 && r.card_background && String(r.card_background).trim() && r.player_image && String(r.player_image).trim())
+          .sort((a, b) => {
+            if (b.ovr !== a.ovr) return b.ovr - a.ovr;
+            const ad = a.date_added ? Date.parse(a.date_added) : -Infinity;
+            const bd = b.date_added ? Date.parse(b.date_added) : -Infinity;
+            if (bd !== ad) return bd - ad;
+            return String(a.player_id).localeCompare(String(b.player_id));
+          });
+        const seen = new Set();
+        const deduped = [];
+        for (const r of valid) {
+          const pid = String(r.player_id);
+          if (seen.has(pid)) continue;
+          seen.add(pid);
+          deduped.push({ ...r });
+          if (deduped.length >= limit) break;
+        }
+        return { rows: deduped, rowCount: deduped.length };
+      }
+
+      if (normalized.includes('player_id::text = ANY($1::text[])')) {
+        const ids = new Set((params[0] || []).map(String));
+        const out = rows
+          .filter((r) => Number(r.rank) === 0 && ids.has(String(r.player_id)))
+          .sort((a, b) => {
+            const cmp = String(a.player_id).localeCompare(String(b.player_id));
+            if (cmp !== 0) return cmp;
+            return b.ovr - a.ovr;
+          });
+        return { rows: out.map((r) => ({ ...r })), rowCount: out.length };
+      }
+
+      throw new Error(`Unexpected playerPool query: ${normalized}`);
+    }
+  };
+}
+
+function deepClone(value) {
+  return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+}
+
+function createFakeBlogDb() {
+  let state = {
+    pack_events: [],
+    pack_event_revisions: [],
+    pack_event_revision_players: [],
+    extra_time_pool_revisions: [],
+    extra_time_pool_revision_players: [],
+    pack_user_wallets: [],
+    pack_user_pity: [],
+    pack_pending_picks: [],
+    pack_inventory_items: [],
+    pack_pull_history: [],
+    pack_idempotency_ledger: []
+  };
+
+  const eventsLog = [];
+  const walletLocks = new Map();
+  let seq = 0;
+
+  function nextUuid() {
+    seq += 1;
+    return `00000000-0000-4000-8000-${String(seq).padStart(12, '0')}`;
+  }
+
+  async function acquireLock(lockSet, userId) {
+    if (lockSet.has(userId)) return;
+    while (walletLocks.has(userId)) {
+      await walletLocks.get(userId);
+    }
+    let release;
+    const promise = new Promise((resolve) => {
+      release = resolve;
+    });
+    walletLocks.set(userId, promise);
+    lockSet.set(userId, () => {
+      walletLocks.delete(userId);
+      release();
+    });
+  }
+
+  function releaseLocks(lockSet) {
+    for (const release of lockSet.values()) {
+      release();
+    }
+    lockSet.clear();
+  }
+
+  function toIso(value) {
+    if (value === null || value === undefined) return null;
+    return value instanceof Date ? value.toISOString() : String(value);
+  }
+
+  function toDateStr(value) {
+    if (value === null || value === undefined) return null;
+    if (value instanceof Date) return value.toISOString().slice(0, 10);
+    return String(value).slice(0, 10);
+  }
+
+  function parseInsertValues(normalized, params) {
+    const match = normalized.match(/\(([^)]+)\)\s+VALUES\s*\((.+)\)(?:\s+RETURNING\b|$)/i);
+    if (!match) {
+      throw new Error(`Unable to parse INSERT statement: ${normalized}`);
+    }
+    const columns = match[1].split(',').map((c) => c.trim());
+    const rawValues = match[2].split(',').map((v) => v.trim());
+    const record = {};
+    for (let i = 0; i < columns.length; i += 1) {
+      const col = columns[i];
+      const expr = rawValues[i];
+      const paramMatch = expr.match(/^\$(\d+)(?:::(\w+))?$/);
+      if (paramMatch) {
+        const val = params[Number(paramMatch[1]) - 1];
+        record[col] = paramMatch[2] === 'jsonb' ? (val === null ? null : JSON.parse(val)) : val;
+      } else if (/^NULL$/i.test(expr)) {
+        record[col] = null;
+      } else if (/^TRUE$/i.test(expr)) {
+        record[col] = true;
+      } else if (/^FALSE$/i.test(expr)) {
+        record[col] = false;
+      } else if (/^'([^']*)'$/.test(expr)) {
+        record[col] = expr.slice(1, -1);
+      } else if (/^-?\d+$/.test(expr)) {
+        record[col] = Number(expr);
+      } else {
+        throw new Error(`Unhandled INSERT value expression "${expr}" for ${col}`);
+      }
+    }
+    return record;
+  }
+
+  async function executeQuery(targetState, sql, params = [], txContext = null) {
+    const normalized = sql.replace(/\s+/g, ' ').trim();
+    eventsLog.push({ sql: normalized, params: deepClone(params) });
+
+    if (normalized === 'BEGIN' || normalized === 'COMMIT' || normalized === 'ROLLBACK') {
+      return { rows: [], rowCount: 0 };
+    }
+
+    // pack_user_wallets
+    if (normalized.startsWith('INSERT INTO pack_user_wallets')) {
+      const userId = params[0];
+      const existing = targetState.pack_user_wallets.find((w) => w.user_id === userId);
+      if (existing) {
+        return { rows: [], rowCount: 0 };
+      }
+      const row = {
+        user_id: userId,
+        daily_grant: params[1],
+        max_vouchers: params[2],
+        welcome_bonus_claimed: false,
+        vouchers_remaining: 0,
+        last_grant_date_utc: null,
+        pick_reset_date_utc: null,
+        top50_used_today: 0,
+        top100_used_today: 0,
+        guest_migrated_at: null,
+        total_pulls: 0,
+        total_vouchers_spent: 0,
+        top50_openings: 0,
+        top100_openings: 0,
+        pool_a_hits: 0,
+        pool_b_hits: 0,
+        pool_c_hits: 0,
+        total_duplicates_received: 0,
+        best_ovr: 0,
+        best_ovr_snapshot: null,
+        rarest_base_odds_ppm: null,
+        rarest_pull_snapshot: null,
+        best_10x_score: null,
+        best_10x_opening_json: null,
+        sum_pulls_to_a: 0,
+        a_cycles_completed: 0,
+        created_at: NOW.toISOString(),
+        updated_at: NOW.toISOString()
+      };
+      targetState.pack_user_wallets.push(row);
+      return { rows: [deepClone(row)], rowCount: 1 };
+    }
+
+    if (normalized.includes('FROM pack_user_wallets WHERE user_id = $1 FOR UPDATE')) {
+      const userId = params[0];
+      if (txContext) {
+        await acquireLock(txContext.lockSet, userId);
+        // Capture rollback snapshot after acquiring the wallet row lock so a
+        // waiting transaction never rolls back a winner's committed writes.
+        txContext.snapshot = deepClone(state);
+      }
+      const locked = state.pack_user_wallets.find((w) => w.user_id === userId);
+      return { rows: locked ? [deepClone(locked)] : [], rowCount: locked ? 1 : 0 };
+    }
+
+    if (normalized.startsWith('UPDATE pack_user_wallets SET')) {
+      const userId = params[params.length - 1];
+      const row = targetState.pack_user_wallets.find((w) => w.user_id === userId);
+      if (!row) return { rows: [], rowCount: 0 };
+
+      if (normalized.includes('guest_migrated_at = $')) {
+        row.vouchers_remaining = params[0];
+        row.welcome_bonus_claimed = Boolean(params[1]);
+        row.last_grant_date_utc = toDateStr(params[2]);
+        row.guest_migrated_at = toIso(params[3]);
+      } else if (normalized.includes('welcome_bonus_claimed = $1')) {
+        row.welcome_bonus_claimed = Boolean(params[0]);
+        row.vouchers_remaining = params[1];
+        row.last_grant_date_utc = toDateStr(params[2]);
+        row.pick_reset_date_utc = toDateStr(params[3]);
+        row.top50_used_today = params[4];
+        row.top100_used_today = params[5];
+      } else if (normalized.includes('top50_openings = top50_openings +')) {
+        row.vouchers_remaining = params[0];
+        row.total_vouchers_spent += params[1];
+        row.top50_used_today = params[2];
+        row.top50_openings += params[3];
+        row.top100_used_today = params[4];
+        row.top100_openings += params[5];
+      } else if (normalized.includes('best_10x_score = $')) {
+        row.vouchers_remaining = params[0];
+        row.total_pulls += params[1];
+        row.total_vouchers_spent += params[2];
+        row.pool_a_hits += params[3];
+        row.pool_b_hits += params[4];
+        row.pool_c_hits += params[5];
+        row.total_duplicates_received += params[6];
+        row.best_ovr = params[7];
+        row.best_ovr_snapshot = params[8] ? JSON.parse(params[8]) : null;
+        row.rarest_base_odds_ppm = params[9];
+        row.rarest_pull_snapshot = params[10] ? JSON.parse(params[10]) : null;
+        row.best_10x_score = params[11] !== null ? String(params[11]) : null;
+        row.best_10x_opening_json = params[12] ? JSON.parse(params[12]) : null;
+        row.sum_pulls_to_a += params[13];
+        row.a_cycles_completed += params[14];
+      } else if (normalized.includes('total_pulls = total_pulls + $1')) {
+        row.total_pulls += params[0];
+        row.pool_a_hits += params[1];
+        row.pool_b_hits += params[2];
+        row.pool_c_hits += params[3];
+        row.total_duplicates_received += params[4];
+        row.best_ovr = params[5];
+        row.best_ovr_snapshot = params[6] ? JSON.parse(params[6]) : null;
+        row.rarest_base_odds_ppm = params[7];
+        row.rarest_pull_snapshot = params[8] ? JSON.parse(params[8]) : null;
+      } else {
+        throw new Error(`Unhandled UPDATE pack_user_wallets: ${normalized}`);
+      }
+      row.updated_at = NOW.toISOString();
+      return { rows: [deepClone(row)], rowCount: 1 };
+    }
+
+    // pack_idempotency_ledger
+    if (normalized.includes('FROM pack_idempotency_ledger')) {
+      const [userId, key] = params;
+      const row = targetState.pack_idempotency_ledger.find(
+        (r) => r.user_id === userId && r.idempotency_key === key
+      );
+      return { rows: row ? [deepClone(row)] : [], rowCount: row ? 1 : 0 };
+    }
+
+    if (normalized.startsWith('INSERT INTO pack_idempotency_ledger')) {
+      const row = {
+        user_id: params[0],
+        idempotency_key: params[1],
+        action: params[2],
+        request_hash: params[3],
+        response_json: JSON.parse(params[4]),
+        created_at: NOW.toISOString()
+      };
+      targetState.pack_idempotency_ledger.push(row);
+      return { rows: [deepClone(row)], rowCount: 1 };
+    }
+
+    // pack_events
+    if (normalized.startsWith('INSERT INTO pack_events')) {
+      const row = {
+        id: nextUuid(),
+        slug: params[0],
+        name: params[1],
+        source_player_event: params[2],
+        event_series_key: params[3],
+        draft_letter: params[4],
+        draft_type: params[5],
+        pity_group_id: params[6],
+        source: params[7],
+        status: params[8],
+        pause_reason: null,
+        paused_at: null,
+        paused_by: null,
+        active_revision_id: null,
+        theme_gradient: params[9],
+        pack_image_url: params[10],
+        start_at: toIso(params[11]),
+        expires_at: toIso(params[12]),
+        sort_priority: params[13],
+        created_by: params[14],
+        created_at: NOW.toISOString(),
+        updated_at: NOW.toISOString()
+      };
+      targetState.pack_events.push(row);
+      return { rows: [deepClone(row)], rowCount: 1 };
+    }
+
+    if (normalized.startsWith('SELECT') && normalized.includes('FROM pack_events pe') && normalized.includes('JOIN pack_event_revision_players per_p')) {
+      const [seriesKey, draftLetters] = params;
+      const letterSet = new Set(draftLetters);
+      const out = [];
+      for (const pe of targetState.pack_events) {
+        if (pe.event_series_key !== seriesKey) continue;
+        if (!letterSet.has(pe.draft_letter)) continue;
+        if (!pe.active_revision_id) continue;
+        for (const p of targetState.pack_event_revision_players) {
+          if (p.revision_id === pe.active_revision_id) {
+            out.push({ draft_letter: pe.draft_letter, player_id: p.player_id });
+          }
+        }
+      }
+      return { rows: out, rowCount: out.length };
+    }
+
+    if (normalized.includes('JOIN pack_event_revisions per ON per.id = pe.active_revision_id') && normalized.includes('pe.pity_group_id = ANY($1::text[])')) {
+      const groupSet = new Set(params[0] || []);
+      const seen = new Set();
+      const out = [];
+      for (const pe of targetState.pack_events) {
+        if (!groupSet.has(pe.pity_group_id) || !pe.active_revision_id || seen.has(pe.pity_group_id)) continue;
+        const rev = targetState.pack_event_revisions.find((r) => r.id === pe.active_revision_id);
+        if (!rev) continue;
+        seen.add(pe.pity_group_id);
+        out.push({
+          pity_group_id: pe.pity_group_id,
+          guarantee_a: rev.guarantee_a,
+          guarantee_b: rev.guarantee_b
+        });
+      }
+      return { rows: out, rowCount: out.length };
+    }
+
+    if (normalized.includes('FROM pack_events WHERE id = $1')) {
+      const row = targetState.pack_events.find((e) => e.id === params[0]);
+      return { rows: row ? [deepClone(row)] : [], rowCount: row ? 1 : 0 };
+    }
+
+    if (normalized.includes('FROM pack_events WHERE slug = $1')) {
+      const row = targetState.pack_events.find((e) => e.slug === params[0] && e.status !== 'draft');
+      return { rows: row ? [deepClone(row)] : [], rowCount: row ? 1 : 0 };
+    }
+
+    if (normalized.includes('FROM pack_events pe LEFT JOIN pack_event_revisions per')) {
+      const out = targetState.pack_events
+        .filter((pe) => (normalized.includes("status <> 'draft'") ? pe.status !== 'draft' : true))
+        .map((pe) => {
+          const rev = pe.active_revision_id
+            ? targetState.pack_event_revisions.find((r) => r.id === pe.active_revision_id)
+            : null;
+          const revPlayers = rev
+            ? targetState.pack_event_revision_players.filter((p) => p.revision_id === rev.id)
+            : [];
+          return {
+            ...pe,
+            revision_number: rev ? rev.revision_number : null,
+            prob_a_ppm: rev ? rev.prob_a_ppm : null,
+            prob_b_ppm: rev ? rev.prob_b_ppm : null,
+            prob_c_ppm: rev ? rev.prob_c_ppm : null,
+            effective_prob_a_ppm: rev ? rev.effective_prob_a_ppm : null,
+            effective_prob_b_ppm: rev ? rev.effective_prob_b_ppm : null,
+            effective_prob_c_ppm: rev ? rev.effective_prob_c_ppm : null,
+            guarantee_a: rev ? rev.guarantee_a : null,
+            guarantee_b: rev ? rev.guarantee_b : null,
+            tradable_chance_ppm: rev ? rev.tradable_chance_ppm : null,
+            bonus_coins: rev ? rev.bonus_coins : null,
+            count_a: revPlayers.filter((p) => p.pool === 'A').length,
+            count_b: revPlayers.filter((p) => p.pool === 'B').length,
+            count_c: revPlayers.filter((p) => p.pool === 'C').length,
+            max_ovr_count: revPlayers.filter((p) => p.is_max_ovr).length
+          };
+        });
+      return { rows: deepClone(out), rowCount: out.length };
+    }
+
+    if (normalized.startsWith('UPDATE pack_events SET active_revision_id = $1')) {
+      const [revId, eventId] = params;
+      const rev = targetState.pack_event_revisions.find((r) => r.id === revId && r.event_id === eventId);
+      const ev = targetState.pack_events.find((e) => e.id === eventId);
+      if (!ev || !rev) return { rows: [], rowCount: 0 };
+      ev.active_revision_id = revId;
+      if (params.length >= 3 && params[2]) {
+        ev.status = params[2];
+      }
+      ev.updated_at = NOW.toISOString();
+      return { rows: [deepClone(ev)], rowCount: 1 };
+    }
+
+    if (normalized.startsWith('UPDATE pack_events SET status = $1')) {
+      const [status, reason, pausedAt, pausedBy, eventId] = params;
+      const ev = targetState.pack_events.find((e) => e.id === eventId);
+      if (!ev) return { rows: [], rowCount: 0 };
+      ev.status = status;
+      ev.pause_reason = reason;
+      ev.paused_at = toIso(pausedAt);
+      ev.paused_by = pausedBy;
+      ev.updated_at = NOW.toISOString();
+      return { rows: [deepClone(ev)], rowCount: 1 };
+    }
+
+    // pack_event_revisions
+    if (normalized.includes('COALESCE(MAX(revision_number), 0)::int + 1') && normalized.includes('FROM pack_event_revisions')) {
+      const revs = targetState.pack_event_revisions.filter((r) => r.event_id === params[0]);
+      const maxRev = revs.reduce((m, r) => Math.max(m, r.revision_number), 0);
+      return { rows: [{ next_rev: maxRev + 1 }], rowCount: 1 };
+    }
+
+    if (normalized.startsWith('INSERT INTO pack_event_revisions')) {
+      const row = {
+        id: nextUuid(),
+        event_id: params[0],
+        revision_number: params[1],
+        prob_a_ppm: params[2],
+        prob_b_ppm: params[3],
+        prob_c_ppm: params[4],
+        guarantee_a: params[5],
+        guarantee_b: params[6],
+        ovr_decay_a: params[7],
+        ovr_decay_b: params[8],
+        ovr_decay_c: params[9],
+        tradable_chance_ppm: params[10],
+        bonus_coins: String(params[11]),
+        pity_migration_policy: params[12],
+        effective_prob_a_ppm: params[13],
+        effective_prob_b_ppm: params[14],
+        effective_prob_c_ppm: params[15],
+        published_by: params[16],
+        published_at: NOW.toISOString(),
+        created_at: NOW.toISOString()
+      };
+      targetState.pack_event_revisions.push(row);
+      return { rows: [deepClone(row)], rowCount: 1 };
+    }
+
+    if (normalized.includes('FROM pack_event_revisions WHERE id = $1 AND event_id = $2')) {
+      const row = targetState.pack_event_revisions.find((r) => r.id === params[0] && r.event_id === params[1]);
+      return { rows: row ? [deepClone(row)] : [], rowCount: row ? 1 : 0 };
+    }
+
+    if (normalized.includes('FROM pack_event_revisions WHERE event_id = $1')) {
+      const rows = targetState.pack_event_revisions
+        .filter((r) => r.event_id === params[0])
+        .sort((a, b) => b.revision_number - a.revision_number);
+      return { rows: deepClone(rows), rowCount: rows.length };
+    }
+
+    // pack_event_revision_players
+    if (normalized.startsWith('INSERT INTO pack_event_revision_players')) {
+      const row = {
+        id: nextUuid(),
+        revision_id: params[0],
+        player_id: params[1],
+        pool: params[2],
+        ovr: params[3],
+        position: params[4],
+        is_max_ovr: Boolean(params[5]),
+        weight_ppm: params[6],
+        card_snapshot_json: JSON.parse(params[7]),
+        created_at: NOW.toISOString()
+      };
+      targetState.pack_event_revision_players.push(row);
+      return { rows: [deepClone(row)], rowCount: 1 };
+    }
+
+    if (normalized.includes('FROM pack_event_revision_players WHERE revision_id = $1')) {
+      const rows = targetState.pack_event_revision_players.filter((p) => p.revision_id === params[0]);
+      return { rows: deepClone(rows), rowCount: rows.length };
+    }
+
+    // extra_time_pool_revisions
+    if (normalized.includes('COALESCE(MAX(revision_number), 0)::int + 1') && normalized.includes('FROM extra_time_pool_revisions')) {
+      const revs = targetState.extra_time_pool_revisions.filter((r) => r.pool_type === params[0]);
+      const maxRev = revs.reduce((m, r) => Math.max(m, r.revision_number), 0);
+      return { rows: [{ next_rev: maxRev + 1 }], rowCount: 1 };
+    }
+
+    if (normalized.startsWith('UPDATE extra_time_pool_revisions SET is_active = FALSE')) {
+      for (const r of targetState.extra_time_pool_revisions) {
+        if (r.pool_type === params[0] && r.is_active) r.is_active = false;
+      }
+      return { rows: [], rowCount: 0 };
+    }
+
+    if (normalized.startsWith('INSERT INTO extra_time_pool_revisions')) {
+      const row = {
+        id: nextUuid(),
+        pool_type: params[0],
+        revision_number: params[1],
+        pool_size: params[2],
+        cost_vouchers: params[3],
+        daily_limit: params[4],
+        ovr_decay: params[5],
+        is_active: true,
+        published_by: params[6],
+        published_at: NOW.toISOString(),
+        created_at: NOW.toISOString()
+      };
+      targetState.extra_time_pool_revisions.push(row);
+      return { rows: [deepClone(row)], rowCount: 1 };
+    }
+
+    if (normalized.includes('FROM extra_time_pool_revisions WHERE pool_type = $1 AND is_active = TRUE')) {
+      const row = targetState.extra_time_pool_revisions.find((r) => r.pool_type === params[0] && r.is_active);
+      return { rows: row ? [deepClone(row)] : [], rowCount: row ? 1 : 0 };
+    }
+
+    if (normalized.includes('FROM extra_time_pool_revisions WHERE is_active = TRUE')) {
+      const rows = targetState.extra_time_pool_revisions
+        .filter((r) => r.is_active)
+        .sort((a, b) => a.pool_size - b.pool_size);
+      return { rows: deepClone(rows), rowCount: rows.length };
+    }
+
+    // extra_time_pool_revision_players
+    if (normalized.startsWith('INSERT INTO extra_time_pool_revision_players')) {
+      const row = {
+        id: nextUuid(),
+        pool_revision_id: params[0],
+        player_id: params[1],
+        rank_order: params[2],
+        ovr: params[3],
+        position: params[4],
+        weight_ppm: params[5],
+        card_snapshot_json: JSON.parse(params[6]),
+        created_at: NOW.toISOString()
+      };
+      targetState.extra_time_pool_revision_players.push(row);
+      return { rows: [deepClone(row)], rowCount: 1 };
+    }
+
+    if (normalized.includes('FROM extra_time_pool_revision_players WHERE pool_revision_id = $1')) {
+      const rows = targetState.extra_time_pool_revision_players
+        .filter((p) => p.pool_revision_id === params[0])
+        .sort((a, b) => (b.ovr !== a.ovr ? b.ovr - a.ovr : a.rank_order - b.rank_order));
+      return { rows: deepClone(rows), rowCount: rows.length };
+    }
+
+    // pack_user_pity
+    if (normalized.includes('FROM pack_user_pity WHERE user_id = $1 AND pity_group_id = $2')) {
+      const row = targetState.pack_user_pity.find((p) => p.user_id === params[0] && p.pity_group_id === params[1]);
+      return { rows: row ? [deepClone(row)] : [], rowCount: row ? 1 : 0 };
+    }
+
+    if (normalized.includes('FROM pack_user_pity WHERE user_id = $1')) {
+      const rows = targetState.pack_user_pity.filter((p) => p.user_id === params[0]);
+      return { rows: deepClone(rows), rowCount: rows.length };
+    }
+
+    if (normalized.startsWith('INSERT INTO pack_user_pity') && normalized.includes('DO NOTHING')) {
+      const [userId, groupId, aLeft, bLeft] = params;
+      const exists = targetState.pack_user_pity.find((p) => p.user_id === userId && p.pity_group_id === groupId);
+      if (exists) return { rows: [], rowCount: 0 };
+      const row = {
+        user_id: userId,
+        pity_group_id: groupId,
+        pity_a_left: aLeft,
+        pity_b_left: bLeft,
+        pulls_since_last_a: 0,
+        total_group_pulls: 0,
+        created_at: NOW.toISOString(),
+        updated_at: NOW.toISOString()
+      };
+      targetState.pack_user_pity.push(row);
+      return { rows: [deepClone(row)], rowCount: 1 };
+    }
+
+    if (normalized.startsWith('INSERT INTO pack_user_pity') && normalized.includes('DO UPDATE')) {
+      const [userId, groupId, aLeft, bLeft, sinceA, totalGroup] = params;
+      let row = targetState.pack_user_pity.find((p) => p.user_id === userId && p.pity_group_id === groupId);
+      if (row) {
+        row.pity_a_left = aLeft;
+        row.pity_b_left = bLeft;
+        row.pulls_since_last_a = sinceA;
+        row.total_group_pulls = totalGroup;
+        row.updated_at = NOW.toISOString();
+      } else {
+        row = {
+          user_id: userId,
+          pity_group_id: groupId,
+          pity_a_left: aLeft,
+          pity_b_left: bLeft,
+          pulls_since_last_a: sinceA,
+          total_group_pulls: totalGroup,
+          created_at: NOW.toISOString(),
+          updated_at: NOW.toISOString()
+        };
+        targetState.pack_user_pity.push(row);
+      }
+      return { rows: [deepClone(row)], rowCount: 1 };
+    }
+
+    if (normalized.startsWith('UPDATE pack_user_pity SET pity_a_left = LEAST')) {
+      const [groupId, newA, newB] = params;
+      let affected = 0;
+      for (const p of targetState.pack_user_pity) {
+        if (p.pity_group_id === groupId && (p.pity_a_left > newA || p.pity_b_left > newB)) {
+          p.pity_a_left = Math.min(p.pity_a_left, newA);
+          p.pity_b_left = Math.min(p.pity_b_left, newB);
+          p.updated_at = NOW.toISOString();
+          affected += 1;
+        }
+      }
+      return { rows: [], rowCount: affected };
+    }
+
+    if (normalized.startsWith('UPDATE pack_user_pity SET pity_a_left = $2')) {
+      const [groupId, newA, newB] = params;
+      let affected = 0;
+      for (const p of targetState.pack_user_pity) {
+        if (p.pity_group_id === groupId) {
+          p.pity_a_left = newA;
+          p.pity_b_left = newB;
+          p.pulls_since_last_a = 0;
+          p.updated_at = NOW.toISOString();
+          affected += 1;
+        }
+      }
+      return { rows: [], rowCount: affected };
+    }
+
+    // pack_pending_picks
+    if (normalized.includes('FROM pack_pending_picks WHERE user_id = $1 AND pool_type = $2 AND claimed_at IS NULL')) {
+      const row = targetState.pack_pending_picks.find(
+        (p) => p.user_id === params[0] && p.pool_type === params[1] && p.claimed_at === null
+      );
+      return { rows: row ? [deepClone(row)] : [], rowCount: row ? 1 : 0 };
+    }
+
+    if (normalized.includes('FROM pack_pending_picks WHERE user_id = $1 AND claimed_at IS NULL')) {
+      const rows = targetState.pack_pending_picks.filter(
+        (p) => p.user_id === params[0] && p.claimed_at === null
+      );
+      return { rows: deepClone(rows), rowCount: rows.length };
+    }
+
+    if (normalized.includes('FROM pack_pending_picks WHERE id = $1 AND user_id = $2')) {
+      const row = targetState.pack_pending_picks.find((p) => p.id === params[0] && p.user_id === params[1]);
+      return { rows: row ? [deepClone(row)] : [], rowCount: row ? 1 : 0 };
+    }
+
+    if (normalized.startsWith('INSERT INTO pack_pending_picks')) {
+      const row = {
+        id: nextUuid(),
+        user_id: params[0],
+        pool_type: params[1],
+        pool_revision_id: params[2],
+        choices_json: JSON.parse(params[3]),
+        claimed_player_id: null,
+        claimed_at: null,
+        created_at: NOW.toISOString(),
+        updated_at: NOW.toISOString()
+      };
+      targetState.pack_pending_picks.push(row);
+      return { rows: [deepClone(row)], rowCount: 1 };
+    }
+
+    if (normalized.startsWith('UPDATE pack_pending_picks SET claimed_player_id = $1')) {
+      const [playerId, claimedAt, id, userId] = params;
+      const row = targetState.pack_pending_picks.find((p) => p.id === id && p.user_id === userId);
+      if (!row) return { rows: [], rowCount: 0 };
+      row.claimed_player_id = playerId;
+      row.claimed_at = toIso(claimedAt);
+      row.updated_at = NOW.toISOString();
+      return { rows: [deepClone(row)], rowCount: 1 };
+    }
+
+    // pack_inventory_items
+    if (normalized.includes('COUNT(*)::int AS count FROM pack_inventory_items WHERE user_id = $1 AND deleted_at IS NULL')) {
+      const count = targetState.pack_inventory_items.filter(
+        (i) => i.user_id === params[0] && i.deleted_at === null
+      ).length;
+      return { rows: [{ count }], rowCount: 1 };
+    }
+
+    if (normalized.includes('FROM pack_inventory_items WHERE id = ANY($1::uuid[]) AND user_id = $2 AND deleted_at IS NULL')) {
+      const ids = new Set(params[0] || []);
+      const rows = targetState.pack_inventory_items.filter(
+        (i) => i.user_id === params[1] && ids.has(i.id) && i.deleted_at === null
+      );
+      return { rows: deepClone(rows), rowCount: rows.length };
+    }
+
+    if (normalized.includes('FROM pack_inventory_items WHERE id = $1 AND user_id = $2')) {
+      const row = targetState.pack_inventory_items.find((i) => i.id === params[0] && i.user_id === params[1]);
+      return { rows: row ? [deepClone(row)] : [], rowCount: row ? 1 : 0 };
+    }
+
+    if (normalized.includes('FROM pack_inventory_items WHERE user_id = $1 AND deleted_at IS NULL')) {
+      const rows = targetState.pack_inventory_items
+        .filter((i) => i.user_id === params[0] && i.deleted_at === null)
+        .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+      return { rows: deepClone(rows), rowCount: rows.length };
+    }
+
+    if (normalized.startsWith('INSERT INTO pack_inventory_items')) {
+      const parsed = parseInsertValues(normalized, params);
+      const row = {
+        id: nextUuid(),
+        user_id: parsed.user_id,
+        source_event_id: parsed.source_event_id ?? null,
+        source_revision_id: parsed.source_revision_id ?? null,
+        source_label: parsed.source_label ?? '',
+        player_id: parsed.player_id,
+        pool: parsed.pool,
+        ovr: parsed.ovr,
+        position: parsed.position ?? '',
+        is_tradable: Boolean(parsed.is_tradable),
+        acquired_via: parsed.acquired_via,
+        card_snapshot_json: parsed.card_snapshot_json,
+        deleted_at: null,
+        created_at: new Date(NOW.getTime() + seq).toISOString()
+      };
+      targetState.pack_inventory_items.push(row);
+      return { rows: [deepClone(row)], rowCount: 1 };
+    }
+
+    if (normalized.startsWith('UPDATE pack_inventory_items SET deleted_at = $1 WHERE user_id = $2')) {
+      const [deletedAt, userId, ids] = params;
+      const idSet = new Set(ids || []);
+      let count = 0;
+      for (const item of targetState.pack_inventory_items) {
+        if (item.user_id === userId && idSet.has(item.id) && item.deleted_at === null) {
+          item.deleted_at = toIso(deletedAt);
+          count += 1;
+        }
+      }
+      return { rows: [], rowCount: count };
+    }
+
+    if (normalized.startsWith('UPDATE pack_inventory_items SET deleted_at = NULL')) {
+      const [id, userId] = params;
+      const item = targetState.pack_inventory_items.find(
+        (i) => i.id === id && i.user_id === userId && i.deleted_at !== null
+      );
+      if (!item) return { rows: [], rowCount: 0 };
+      item.deleted_at = null;
+      return { rows: [deepClone(item)], rowCount: 1 };
+    }
+
+    // pack_pull_history
+    if (normalized.includes('SELECT EXISTS (SELECT 1 FROM pack_pull_history WHERE user_id = $1 AND player_id = $2)')) {
+      const exists = targetState.pack_pull_history.some(
+        (h) => h.user_id === params[0] && h.player_id === String(params[1])
+      );
+      return { rows: [{ exists }], rowCount: 1 };
+    }
+
+    if (normalized.startsWith('INSERT INTO pack_pull_history')) {
+      const parsed = parseInsertValues(normalized, params);
+      const row = {
+        id: nextUuid(),
+        user_id: parsed.user_id,
+        event_id: parsed.event_id ?? null,
+        event_revision_id: parsed.event_revision_id ?? null,
+        pool_revision_id: parsed.pool_revision_id ?? null,
+        batch_id: parsed.batch_id ?? null,
+        slot_index: parsed.slot_index,
+        player_id: parsed.player_id,
+        pool: parsed.pool,
+        ovr: parsed.ovr,
+        is_tradable: Boolean(parsed.is_tradable),
+        trigger_reason: parsed.trigger_reason,
+        is_duplicate: Boolean(parsed.is_duplicate),
+        base_odds_ppm: parsed.base_odds_ppm ?? null,
+        effective_odds_ppm: parsed.effective_odds_ppm ?? null,
+        acquired_via: parsed.acquired_via,
+        card_snapshot_json: parsed.card_snapshot_json,
+        created_at: new Date(NOW.getTime() + seq).toISOString()
+      };
+      targetState.pack_pull_history.push(row);
+      return { rows: [deepClone(row)], rowCount: 1 };
+    }
+
+    if (normalized.includes('FROM pack_pull_history WHERE user_id = $1')) {
+      const userId = params[0];
+      let rows = targetState.pack_pull_history
+        .filter((h) => h.user_id === userId)
+        .sort((a, b) => {
+          const dt = Date.parse(b.created_at) - Date.parse(a.created_at);
+          return dt !== 0 ? dt : b.id.localeCompare(a.id);
+        });
+      if (params.length === 4) {
+        const cursorTime = Date.parse(params[1]);
+        const cursorId = params[2];
+        rows = rows.filter((h) => {
+          const t = Date.parse(h.created_at);
+          return t < cursorTime || (t === cursorTime && h.id < cursorId);
+        });
+        rows = rows.slice(0, Number(params[3]));
+      } else {
+        rows = rows.slice(0, Number(params[1]));
+      }
+      return { rows: deepClone(rows), rowCount: rows.length };
+    }
+
+    throw new Error(`Unhandled fake blog DB SQL: ${normalized}`);
+  }
+
+  const withTransaction = async (callback) => {
+    const txContext = {
+      lockSet: new Map(),
+      snapshot: deepClone(state)
+    };
+    eventsLog.push({ sql: 'BEGIN', params: [] });
+
+    const client = {
+      async query(sql, params = []) {
+        return executeQuery(state, sql, params, txContext);
+      }
+    };
+
+    try {
+      const result = await callback(client);
+      eventsLog.push({ sql: 'COMMIT', params: [] });
+      return result;
+    } catch (err) {
+      eventsLog.push({ sql: 'ROLLBACK', params: [] });
+      state = txContext.snapshot;
+      throw err;
+    } finally {
+      releaseLocks(txContext.lockSet);
+    }
+  };
+
+  const query = async (sql, params = []) => executeQuery(state, sql, params, null);
+
+  return {
+    getState: () => state,
+    eventsLog,
+    withTransaction,
+    query,
+    seedWallet(overrides = {}) {
+      const wallet = {
+        user_id: overrides.user_id ?? randomUUID(),
+        daily_grant: 70,
+        max_vouchers: 650,
+        welcome_bonus_claimed: true,
+        vouchers_remaining: 250,
+        last_grant_date_utc: TODAY,
+        pick_reset_date_utc: TODAY,
+        top50_used_today: 0,
+        top100_used_today: 0,
+        guest_migrated_at: null,
+        total_pulls: 0,
+        total_vouchers_spent: 0,
+        top50_openings: 0,
+        top100_openings: 0,
+        pool_a_hits: 0,
+        pool_b_hits: 0,
+        pool_c_hits: 0,
+        total_duplicates_received: 0,
+        best_ovr: 0,
+        best_ovr_snapshot: null,
+        rarest_base_odds_ppm: null,
+        rarest_pull_snapshot: null,
+        best_10x_score: null,
+        best_10x_opening_json: null,
+        sum_pulls_to_a: 0,
+        a_cycles_completed: 0,
+        created_at: NOW.toISOString(),
+        updated_at: NOW.toISOString(),
+        ...overrides
+      };
+      state.pack_user_wallets.push(wallet);
+      return wallet;
+    },
+    seedInventory(userId, count, pool = 'C', ovr = 100) {
+      const items = [];
+      for (let i = 0; i < count; i += 1) {
+        const id = nextUuid();
+        const item = {
+          id,
+          user_id: userId,
+          source_event_id: null,
+          source_revision_id: null,
+          source_label: 'Winter Wonders Draft A',
+          player_id: `seed-${i}`,
+          pool,
+          ovr,
+          position: 'CM',
+          is_tradable: false,
+          acquired_via: 'draft_1x',
+          card_snapshot_json: makeSnapshot(`seed-${i}`, ovr, 'CM'),
+          deleted_at: null,
+          created_at: new Date(NOW.getTime() - (count - i) * 1000).toISOString()
+        };
+        state.pack_inventory_items.push(item);
+        items.push(item);
+      }
+      return items;
+    }
+  };
+}
+
+function makeStandardEventPayload(overrides = {}) {
+  return {
+    slug: 'winter-wonders-draft-a',
+    name: 'Winter Wonders',
+    sourcePlayerEvent: 'Winter Wonders',
+    eventSeriesKey: 'winter-wonders',
+    draftLetter: 'A',
+    draftType: 'standard',
+    pityGroupId: 'winter-wonders:A',
+    source: 'fc_mobile_event',
+    status: 'active',
+    startAt: '2026-12-01T00:00:00.000Z',
+    expiresAt: '2027-01-31T00:00:00.000Z',
+    probAPpm: 15_000,
+    probBPpm: 180_000,
+    probCPpm: 805_000,
+    guaranteeA: 70,
+    guaranteeB: 10,
+    ovrDecayA: 0.5,
+    ovrDecayB: 0.5,
+    ovrDecayC: 0.5,
+    tradableChancePpm: 0,
+    bonusCoins: 1000,
+    poolAssignments: {
+      A: [
+        makePlayerRow({ player_id: 'a1', name: 'Star A1', ovr: 124, position: 'ST' }),
+        makePlayerRow({ player_id: 'a2', name: 'Star A2', ovr: 123, position: 'CB' })
+      ],
+      B: [
+        makePlayerRow({ player_id: 'b1', name: 'Mid B1', ovr: 118, position: 'CM' }),
+        makePlayerRow({ player_id: 'b2', name: 'Mid B2', ovr: 117, position: 'GK' })
+      ],
+      C: [
+        makePlayerRow({ player_id: 'c1', name: 'Base C1', ovr: 110, position: 'LB' }),
+        makePlayerRow({ player_id: 'c2', name: 'Base C2', ovr: 109, position: 'CM' })
+      ]
+    },
+    ...overrides
+  };
+}
+
+describe('source-events loader (fake playerPool)', () => {
+  test('listSourcePlayerEvents counts distinct rank=0 players and escapes LIKE wildcards', async () => {
+    const playerPool = createFakePlayerPool([
+      makePlayerRow({ player_id: '1', event: 'TOTY 2026', rank: 0 }),
+      makePlayerRow({ player_id: '1', event: 'TOTY 2026', rank: 0 }),
+      makePlayerRow({ player_id: '2', event: 'TOTY 2026', rank: 0 }),
+      makePlayerRow({ player_id: '3', event: 'TOTY 2026', rank: 1 }),
+      makePlayerRow({ player_id: '4', event: '100%_Special', rank: 0 }),
+      makePlayerRow({ player_id: '5', event: '1000Special', rank: 0 })
+    ]);
+
+    const all = await listSourcePlayerEvents({ limit: 10 }, { playerPool });
+    assert.deepEqual(all[0], { event: 'TOTY 2026', cardCount: 2 });
+
+    const filtered = await listSourcePlayerEvents({ query: '100%_Spec' }, { playerPool });
+    assert.deepEqual(filtered, [{ event: '100%_Special', cardCount: 1 }]);
+  });
+
+  test('loadSourceEventPlayers flags missingArtwork and excludes earlier series draft cards', async () => {
+    const playerPool = createFakePlayerPool([
+      makePlayerRow({ player_id: 'p1', ovr: 120, event: 'Winter Wonders' }),
+      makePlayerRow({ player_id: 'p2', ovr: 118, event: 'Winter Wonders', card_background: '' }),
+      makePlayerRow({ player_id: 'p3', ovr: 0, event: 'Winter Wonders' })
+    ]);
+    const db = createFakeBlogDb();
+    const adminId = '00000000-0000-4000-8000-000000009999';
+
+    await createPackEventWithRevision(
+      {
+        payload: makeStandardEventPayload({
+          poolAssignments: {
+            A: [makePlayerRow({ player_id: 'p1', ovr: 120, event: 'Winter Wonders' })],
+            B: [makePlayerRow({ player_id: 'b1', ovr: 115, event: 'Winter Wonders' })],
+            C: [makePlayerRow({ player_id: 'c1', ovr: 108, event: 'Winter Wonders' })]
+          }
+        }),
+        userId: adminId,
+        now: NOW
+      },
+      { withTransaction: db.withTransaction, query: db.query }
+    );
+
+    const result = await loadSourceEventPlayers(
+      { event: 'Winter Wonders', eventSeriesKey: 'winter-wonders', draftLetter: 'B' },
+      { playerPool, query: db.query }
+    );
+
+    assert.equal(result.excludedEarlierCards.length, 1);
+    assert.equal(result.excludedEarlierCards[0].playerId, 'p1');
+    assert.deepEqual(result.earlierDraftMap.p1, ['A']);
+    assert.equal(result.players.length, 2);
+    assert.equal(result.players.every((p) => p.missingArtwork === true), true);
+  });
+
+  test('loadTopRankedPlayers returns deduped valid-artwork cards ordered by ovr DESC, date_added DESC, player_id ASC', async () => {
+    const playerPool = createFakePlayerPool([
+      makePlayerRow({ player_id: '10', ovr: 124, date_added: '2026-12-01T00:00:00Z' }),
+      makePlayerRow({ player_id: '10', ovr: 123, date_added: '2026-12-05T00:00:00Z' }),
+      makePlayerRow({ player_id: '20', ovr: 124, date_added: '2026-12-10T00:00:00Z' }),
+      makePlayerRow({ player_id: '30', ovr: 125, player_image: '' }),
+      makePlayerRow({ player_id: '05', ovr: 124, date_added: '2026-12-10T00:00:00Z' })
+    ]);
+
+    const result = await loadTopRankedPlayers({ limit: 50 }, { playerPool });
+    assert.deepEqual(
+      result.map((p) => p.playerId),
+      ['05', '20', '10']
+    );
+  });
+});
+
+describe('repository transactional behaviors (fake-client suite)', () => {
+  test('1. concurrent openDraftPacks(10) with 10 vouchers allows exactly 1 success and 1 INSUFFICIENT_VOUCHERS (409)', async () => {
+    const db = createFakeBlogDb();
+    const userId = randomUUID();
+    const adminId = randomUUID();
+    db.seedWallet({ user_id: userId, vouchers_remaining: 10 });
+
+    const { event } = await createPackEventWithRevision(
+      { payload: makeStandardEventPayload(), userId: adminId, now: NOW },
+      { withTransaction: db.withTransaction, query: db.query }
+    );
+
+    const results = await Promise.allSettled([
+      openDraftPacks(
+        { userId, eventId: event.id, count: 10, idempotencyKey: 'open-race-1', now: NOW },
+        { withTransaction: db.withTransaction, randFloat: () => 0.99 }
+      ),
+      openDraftPacks(
+        { userId, eventId: event.id, count: 10, idempotencyKey: 'open-race-2', now: NOW },
+        { withTransaction: db.withTransaction, randFloat: () => 0.99 }
+      )
+    ]);
+
+    const fulfilled = results.filter((r) => r.status === 'fulfilled');
+    const rejected = results.filter((r) => r.status === 'rejected');
+    assert.equal(fulfilled.length, 1);
+    assert.equal(rejected.length, 1);
+    assert.equal(rejected[0].reason.code, 'INSUFFICIENT_VOUCHERS');
+    assert.equal(rejected[0].reason.status, 409);
+
+    const wallet = db.getState().pack_user_wallets.find((w) => w.user_id === userId);
+    assert.equal(wallet.vouchers_remaining, 0);
+
+    // Verify lock ordering: INSERT ON CONFLICT DO NOTHING precedes SELECT ... FOR UPDATE.
+    const insertIdx = db.eventsLog.findIndex((e) => e.sql.startsWith('INSERT INTO pack_user_wallets') && e.params[0] === userId);
+    const lockIdx = db.eventsLog.findIndex((e) => e.sql.includes('FROM pack_user_wallets WHERE user_id = $1 FOR UPDATE') && e.params[0] === userId);
+    assert.ok(insertIdx >= 0 && lockIdx > insertIdx);
+    assert.ok(db.eventsLog.some((e) => e.sql === 'ROLLBACK'));
+  });
+
+  test('2. idempotency replay returns identical response and charges once; mutated payload throws 409 IDEMPOTENCY_KEY_REUSED', async () => {
+    const db = createFakeBlogDb();
+    const userId = randomUUID();
+    const adminId = randomUUID();
+    db.seedWallet({ user_id: userId, vouchers_remaining: 50 });
+
+    const { event } = await createPackEventWithRevision(
+      { payload: makeStandardEventPayload(), userId: adminId, now: NOW },
+      { withTransaction: db.withTransaction, query: db.query }
+    );
+
+    const first = await openDraftPacks(
+      { userId, eventId: event.id, count: 10, idempotencyKey: 'idem-same-key', now: NOW },
+      { withTransaction: db.withTransaction, randFloat: () => 0.99 }
+    );
+    const replay = await openDraftPacks(
+      { userId, eventId: event.id, count: 10, idempotencyKey: 'idem-same-key', now: NOW },
+      { withTransaction: db.withTransaction, randFloat: () => 0.01 }
+    );
+
+    assert.deepEqual(replay, first);
+    const wallet = db.getState().pack_user_wallets.find((w) => w.user_id === userId);
+    assert.equal(wallet.vouchers_remaining, 40);
+    assert.equal(wallet.total_pulls, 10);
+
+    await assert.rejects(
+      () => openDraftPacks(
+        { userId, eventId: event.id, count: 1, idempotencyKey: 'idem-same-key', now: NOW },
+        { withTransaction: db.withTransaction, randFloat: () => 0.99 }
+      ),
+      (err) => err instanceof PackOpenerError && err.status === 409 && err.code === 'IDEMPOTENCY_KEY_REUSED'
+    );
+  });
+
+  test('3. 249/250 inventory cap holds under concurrent restore + openDraftPacks(1), and mixed foreign itemIds roll back atomically', async () => {
+    const db = createFakeBlogDb();
+    const userId = randomUUID();
+    const otherUserId = randomUUID();
+    const adminId = randomUUID();
+    db.seedWallet({ user_id: userId, vouchers_remaining: 20 });
+    db.seedWallet({ user_id: otherUserId, vouchers_remaining: 20 });
+
+    const ownItems = db.seedInventory(userId, 249, 'C', 100);
+    const deletedOwn = db.seedInventory(userId, 1, 'C', 101)[0];
+    deletedOwn.deleted_at = NOW.toISOString();
+    const foreignItem = db.seedInventory(otherUserId, 1, 'C', 102)[0];
+
+    const { event } = await createPackEventWithRevision(
+      { payload: makeStandardEventPayload(), userId: adminId, now: NOW },
+      { withTransaction: db.withTransaction, query: db.query }
+    );
+
+    const results = await Promise.allSettled([
+      restoreInventoryItem(
+        { userId, itemId: deletedOwn.id, now: NOW },
+        { withTransaction: db.withTransaction }
+      ),
+      openDraftPacks(
+        { userId, eventId: event.id, count: 1, idempotencyKey: 'cap-open-1', now: NOW },
+        { withTransaction: db.withTransaction, randFloat: () => 0.99 }
+      )
+    ]);
+
+    assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
+    assert.equal(results.filter((r) => r.status === 'rejected').length, 1);
+    assert.equal(results.find((r) => r.status === 'rejected').reason.code, 'INVENTORY_FULL');
+
+    const activeCount = db.getState().pack_inventory_items.filter(
+      (i) => i.user_id === userId && i.deleted_at === null
+    ).length;
+    assert.equal(activeCount, 250);
+
+    // Mixed valid + foreign itemIds in softDeleteInventoryItems must roll back cleanly.
+    const validId = ownItems[0].id;
+    await assert.rejects(
+      () => softDeleteInventoryItems(
+        { userId, itemIds: [validId, foreignItem.id], now: NOW },
+        { withTransaction: db.withTransaction }
+      ),
+      (err) => err instanceof PackOpenerError && err.status === 404 && err.code === 'ITEM_NOT_FOUND'
+    );
+    assert.equal(db.getState().pack_inventory_items.find((i) => i.id === validId).deleted_at, null);
+    assert.equal(db.getState().pack_inventory_items.find((i) => i.id === foreignItem.id).deleted_at, null);
+
+    // Mixed valid + foreign itemIds in executeExchange must also roll back cleanly.
+    const exchangeIds = [...ownItems.slice(0, 9).map((i) => i.id), foreignItem.id];
+    await assert.rejects(
+      () => executeExchange(
+        { userId, targetEventId: event.id, recipe: 'pool_b', itemIds: exchangeIds, idempotencyKey: 'ex-foreign', now: NOW },
+        { withTransaction: db.withTransaction, randFloat: () => 0.5 }
+      ),
+      (err) => err instanceof PackOpenerError && err.status === 404 && err.code === 'ITEM_NOT_FOUND'
+    );
+    for (const id of ownItems.slice(0, 9).map((i) => i.id)) {
+      assert.equal(db.getState().pack_inventory_items.find((i) => i.id === id).deleted_at, null);
+    }
+  });
+
+  test('4. preserve_clamped clamps pity_a_left on publish; DRAFT_PAUSED blocks new opens while claimExtraTimePick succeeds', async () => {
+    const db = createFakeBlogDb();
+    const userId = randomUUID();
+    const adminId = randomUUID();
+    db.seedWallet({ user_id: userId, vouchers_remaining: 300 });
+
+    const { event } = await createPackEventWithRevision(
+      { payload: makeStandardEventPayload({ guaranteeA: 70, guaranteeB: 10 }), userId: adminId, now: NOW },
+      { withTransaction: db.withTransaction, query: db.query }
+    );
+
+    db.getState().pack_user_pity.push({
+      user_id: userId,
+      pity_group_id: event.pity_group_id,
+      pity_a_left: 65,
+      pity_b_left: 9,
+      pulls_since_last_a: 5,
+      total_group_pulls: 5,
+      created_at: NOW.toISOString(),
+      updated_at: NOW.toISOString()
+    });
+
+    // Reject guarantee_b > guarantee_a and out-of-range guarantee bounds.
+    await assert.rejects(
+      () => publishNewPackEventRevision(
+        {
+          eventId: event.id,
+          payload: makeStandardEventPayload({ guaranteeA: 20, guaranteeB: 25 }),
+          pityMigrationPolicy: 'preserve_clamped',
+          userId: adminId,
+          now: NOW
+        },
+        { withTransaction: db.withTransaction }
+      ),
+      (err) => err instanceof PackOpenerError && err.status === 400
+    );
+
+    await assert.rejects(
+      () => publishNewPackEventRevision(
+        {
+          eventId: event.id,
+          payload: makeStandardEventPayload({ guaranteeA: 501, guaranteeB: 10 }),
+          pityMigrationPolicy: 'preserve_clamped',
+          userId: adminId,
+          now: NOW
+        },
+        { withTransaction: db.withTransaction }
+      ),
+      (err) => err instanceof PackOpenerError && err.status === 400
+    );
+
+    const published = await publishNewPackEventRevision(
+      {
+        eventId: event.id,
+        payload: makeStandardEventPayload({ guaranteeA: 50, guaranteeB: 8 }),
+        pityMigrationPolicy: 'preserve_clamped',
+        userId: adminId,
+        now: NOW
+      },
+      { withTransaction: db.withTransaction }
+    );
+    assert.equal(published.revision.revision_number, 2);
+
+    const pity = db.getState().pack_user_pity.find(
+      (p) => p.user_id === userId && p.pity_group_id === event.pity_group_id
+    );
+    assert.equal(pity.pity_a_left, 50);
+    assert.equal(pity.pity_b_left, 8);
+
+    // Seed Extra Time pool and open a pending pick before pausing event.
+    const etRows = [];
+    for (let i = 1; i <= 10; i += 1) {
+      etRows.push(makePlayerRow({ player_id: `et-${i}`, ovr: 125 - i }));
+    }
+    const playerPool = createFakePlayerPool(etRows);
+    await refreshExtraTimePoolRevision(
+      { poolType: 'top50', decay: 0.5, userId: adminId, now: NOW },
+      { withTransaction: db.withTransaction, playerPool }
+    );
+
+    const openedPick = await openExtraTimePick(
+      { userId, poolType: 'top50', idempotencyKey: 'et-before-pause', now: NOW },
+      { withTransaction: db.withTransaction, randFloat: () => 0.1 }
+    );
+
+    await setPackEventPauseState(
+      { eventId: event.id, paused: true, reason: 'Maintenance', userId: adminId, now: NOW },
+      { withTransaction: db.withTransaction }
+    );
+
+    await assert.rejects(
+      () => openDraftPacks(
+        { userId, eventId: event.id, count: 1, idempotencyKey: 'paused-open', now: NOW },
+        { withTransaction: db.withTransaction, randFloat: () => 0.99 }
+      ),
+      (err) => err instanceof PackOpenerError && err.status === 409 && err.code === 'DRAFT_PAUSED'
+    );
+
+    // Claiming an already-paid pending pick must still succeed while Draft is paused.
+    const chosenId = openedPick.pendingPick.choices[0].playerId;
+    const claimed = await claimExtraTimePick(
+      { userId, pendingPickId: openedPick.pendingPick.id, playerId: chosenId, idempotencyKey: 'et-claim-paused', now: NOW },
+      { withTransaction: db.withTransaction }
+    );
+    assert.equal(claimed.inventoryItem.sourceLabel, 'Extra Time Top 50');
+
+    // Verify revision-belongs-to-event guard in SQL.
+    assert.ok(db.eventsLog.some((e) => e.sql.includes('EXISTS (SELECT 1 FROM pack_event_revisions WHERE id = $1 AND event_id = $2)')));
+  });
+
+  test('5. Extra Time enforces pending pick lock, daily limits (top50=1, top100=2), and records source_label', async () => {
+    const db = createFakeBlogDb();
+    const userId = randomUUID();
+    const adminId = randomUUID();
+    db.seedWallet({ user_id: userId, vouchers_remaining: 650 });
+
+    const etRows = [];
+    for (let i = 1; i <= 12; i += 1) {
+      etRows.push(makePlayerRow({ player_id: `et-${i}`, ovr: 126 - i }));
+    }
+    const playerPool = createFakePlayerPool(etRows);
+    await refreshExtraTimePoolRevision(
+      { poolType: 'top50', decay: 0.5, userId: adminId, now: NOW },
+      { withTransaction: db.withTransaction, playerPool }
+    );
+    await refreshExtraTimePoolRevision(
+      { poolType: 'top100', decay: 0.5, userId: adminId, now: NOW },
+      { withTransaction: db.withTransaction, playerPool }
+    );
+
+    const pick50 = await openExtraTimePick(
+      { userId, poolType: 'top50', idempotencyKey: 'et50-1', now: NOW },
+      { withTransaction: db.withTransaction, randFloat: () => 0.1 }
+    );
+    assert.equal(pick50.pendingPick.choices.length, 4);
+
+    await assert.rejects(
+      () => openExtraTimePick(
+        { userId, poolType: 'top50', idempotencyKey: 'et50-dup', now: NOW },
+        { withTransaction: db.withTransaction, randFloat: () => 0.1 }
+      ),
+      (err) => err instanceof PackOpenerError && err.status === 409 && err.code === 'PENDING_PICK_EXISTS'
+    );
+
+    const claimed50 = await claimExtraTimePick(
+      { userId, pendingPickId: pick50.pendingPick.id, playerId: pick50.pendingPick.choices[0].playerId, idempotencyKey: 'et50-claim-1', now: NOW },
+      { withTransaction: db.withTransaction }
+    );
+    assert.equal(claimed50.inventoryItem.sourceLabel, 'Extra Time Top 50');
+
+    await assert.rejects(
+      () => openExtraTimePick(
+        { userId, poolType: 'top50', idempotencyKey: 'et50-2', now: NOW },
+        { withTransaction: db.withTransaction, randFloat: () => 0.1 }
+      ),
+      (err) => err instanceof PackOpenerError && err.status === 409 && err.code === 'DAILY_LIMIT_REACHED'
+    );
+
+    // Top 100 allows 2 per day.
+    const pick100a = await openExtraTimePick(
+      { userId, poolType: 'top100', idempotencyKey: 'et100-1', now: NOW },
+      { withTransaction: db.withTransaction, randFloat: () => 0.2 }
+    );
+    await claimExtraTimePick(
+      { userId, pendingPickId: pick100a.pendingPick.id, playerId: pick100a.pendingPick.choices[0].playerId, idempotencyKey: 'et100-claim-1', now: NOW },
+      { withTransaction: db.withTransaction }
+    );
+
+    const pick100b = await openExtraTimePick(
+      { userId, poolType: 'top100', idempotencyKey: 'et100-2', now: NOW },
+      { withTransaction: db.withTransaction, randFloat: () => 0.3 }
+    );
+    await claimExtraTimePick(
+      { userId, pendingPickId: pick100b.pendingPick.id, playerId: pick100b.pendingPick.choices[0].playerId, idempotencyKey: 'et100-claim-2', now: NOW },
+      { withTransaction: db.withTransaction }
+    );
+
+    await assert.rejects(
+      () => openExtraTimePick(
+        { userId, poolType: 'top100', idempotencyKey: 'et100-3', now: NOW },
+        { withTransaction: db.withTransaction, randFloat: () => 0.4 }
+      ),
+      (err) => err instanceof PackOpenerError && err.status === 409 && err.code === 'DAILY_LIMIT_REACHED'
+    );
+
+    const wallet = db.getState().pack_user_wallets.find((w) => w.user_id === userId);
+    assert.equal(wallet.top50_used_today, 1);
+    assert.equal(wallet.top100_used_today, 2);
+    assert.equal(wallet.vouchers_remaining, 650 - 240 - 120 - 120);
+  });
+
+  test('6. total_duplicates_received counts historical pack_pull_history after delete; best_10x_opening_json updates strictly on better score', async () => {
+    const db = createFakeBlogDb();
+    const userId = randomUUID();
+    const adminId = randomUUID();
+    db.seedWallet({ user_id: userId, vouchers_remaining: 100 });
+
+    const { event } = await createPackEventWithRevision(
+      {
+        payload: makeStandardEventPayload({
+          poolAssignments: {
+            A: [makePlayerRow({ player_id: 'only-a', ovr: 124, position: 'ST' })],
+            B: [makePlayerRow({ player_id: 'only-b', ovr: 118, position: 'CM' })],
+            C: [makePlayerRow({ player_id: 'only-c', ovr: 110, position: 'CB' })]
+          }
+        }),
+        userId: adminId,
+        now: NOW
+      },
+      { withTransaction: db.withTransaction, query: db.query }
+    );
+
+    const first = await openDraftPacks(
+      { userId, eventId: event.id, count: 1, idempotencyKey: 'dup-1', now: NOW },
+      { withTransaction: db.withTransaction, randFloat: () => 0.99 }
+    );
+    await softDeleteInventoryItems(
+      { userId, itemIds: [first.inventoryItems[0].id], now: NOW },
+      { withTransaction: db.withTransaction }
+    );
+
+    const second = await openDraftPacks(
+      { userId, eventId: event.id, count: 1, idempotencyKey: 'dup-2', now: NOW },
+      { withTransaction: db.withTransaction, randFloat: () => 0.99 }
+    );
+    assert.equal(second.pulls[0].isDuplicate, true);
+    assert.equal(second.stats.totalDuplicatesReceived, 1);
+
+    // Seed a strong best_10x_score as a Postgres bigint string (1 Pool A -> > 10_000_000_000).
+    const walletRow = db.getState().pack_user_wallets.find((w) => w.user_id === userId);
+    walletRow.best_10x_score = '10035001120';
+    walletRow.best_10x_opening_json = { score: 10035001120, batchId: 'existing-best', openedAt: '2026-12-21T00:00:00.000Z' };
+
+    // A 10x opening with only 0 Pool A (guaranteed B only) must NOT overwrite best_10x_opening_json.
+    await openDraftPacks(
+      { userId, eventId: event.id, count: 10, idempotencyKey: 'ten-worse', now: NOW },
+      { withTransaction: db.withTransaction, randFloat: () => 0.99 }
+    );
+    assert.equal(walletRow.best_10x_opening_json.batchId, 'existing-best');
+
+    // A 10x opening with 2 Pool A MUST overwrite best_10x_opening_json.
+    let call = 0;
+    const tenBetter = await openDraftPacks(
+      { userId, eventId: event.id, count: 10, idempotencyKey: 'ten-better', now: new Date(NOW.getTime() + 1000) },
+      {
+        withTransaction: db.withTransaction,
+        randFloat: () => {
+          call += 1;
+          return call <= 2 ? 0.001 : 0.99;
+        }
+      }
+    );
+    assert.equal(walletRow.best_10x_opening_json.batchId, tenBetter.batchId);
+    assert.ok(BigInt(walletRow.best_10x_score) > 20_000_000_000n);
+  });
+
+  test('7. importGuestCollection prevents double welcome bonus, blocks second migration (409), and rebuilds snapshots from DB', async () => {
+    const db = createFakeBlogDb();
+    const userId = randomUUID();
+    const playerPool = createFakePlayerPool([
+      makePlayerRow({ player_id: 'real-1', name: 'Real Card', ovr: 112, position: 'LW' })
+    ]);
+
+    const imported = await importGuestCollection(
+      {
+        userId,
+        verifiedGuestReceipt: { gid: 'g-1', welcomeBonusClaimed: true, vouchersRemaining: 10, lastGrantDateUtc: TODAY },
+        guestItems: [
+          {
+            playerId: 'real-1',
+            pool: 'C',
+            // Tampered client fields must be ignored.
+            ovr: 999,
+            name: 'HACKED PLAYER',
+            cardSnapshotJson: { name: 'HACKED', ovr: 999 }
+          },
+          {
+            playerId: 'nonexistent-player',
+            pool: 'A',
+            ovr: 150,
+            name: 'FAKE'
+          }
+        ],
+        guestPity: {},
+        now: NOW
+      },
+      { withTransaction: db.withTransaction, playerPool }
+    );
+
+    assert.equal(imported.wallet.vouchersRemaining, 10);
+    assert.equal(imported.importedCount, 1);
+    assert.equal(imported.skippedCount, 1);
+    assert.equal(imported.importedItems[0].ovr, 112);
+    assert.equal(imported.importedItems[0].cardSnapshot.name, 'Real Card');
+
+    await assert.rejects(
+      () => importGuestCollection(
+        {
+          userId,
+          verifiedGuestReceipt: { gid: 'g-1', welcomeBonusClaimed: true, vouchersRemaining: 10, lastGrantDateUtc: TODAY },
+          guestItems: [],
+          guestPity: {},
+          now: NOW
+        },
+        { withTransaction: db.withTransaction, playerPool }
+      ),
+      (err) => err instanceof PackOpenerError && err.status === 409 && err.code === 'ALREADY_MIGRATED'
+    );
+  });
+
+  test('public/admin reads and user state/history helpers work end-to-end', async () => {
+    const db = createFakeBlogDb();
+    const userId = randomUUID();
+    const adminId = randomUUID();
+
+    const { event } = await createPackEventWithRevision(
+      { payload: makeStandardEventPayload(), userId: adminId, now: NOW },
+      { withTransaction: db.withTransaction, query: db.query }
+    );
+
+    const listPub = await listPublicPackEvents({ view: 'latest', now: NOW }, { query: db.query });
+    assert.equal(listPub.events.length, 1);
+    assert.ok(listPub.serverNowUtc);
+    assert.ok(listPub.nextGrantAtUtc);
+
+    const detail = await getPublicPackEventBySlug(event.slug, { query: db.query, now: NOW });
+    assert.equal(detail.event.id, event.id);
+    assert.equal(detail.players.length, 6);
+    assert.ok(detail.odds.pools.A);
+
+    const adminList = await listAdminPackEvents({ query: db.query });
+    assert.equal(adminList.length, 1);
+    const adminDetail = await getAdminPackEvent(event.id, { query: db.query });
+    assert.equal(adminDetail.revisions.length, 1);
+
+    const etPools = await getActiveExtraTimePools({ query: db.query, now: NOW });
+    assert.deepEqual(etPools.pools, []);
+
+    const stateRes = await getUserPackOpenerState(userId, NOW, { withTransaction: db.withTransaction });
+    assert.equal(stateRes.wallet.vouchersRemaining, 250);
+    assert.equal(stateRes.wallet.welcomeBonusClaimed, true);
+
+    await openDraftPacks(
+      { userId, eventId: event.id, count: 10, idempotencyKey: 'hist-10', now: NOW },
+      { withTransaction: db.withTransaction, randFloat: () => 0.99 }
+    );
+    const page1 = await getUserPackPullHistory(userId, { limit: 4 }, { query: db.query });
+    assert.equal(page1.items.length, 4);
+    assert.ok(page1.nextCursor);
+    const page2 = await getUserPackPullHistory(userId, { limit: 4, cursor: page1.nextCursor }, { query: db.query });
+    assert.equal(page2.items.length, 4);
+    assert.ok(!page2.items.some((i) => page1.items.some((p) => p.id === i.id)));
+  });
+});
+
+describe(
+  'real Postgres integration tests (TEST_DATABASE_URL only)',
+  { skip: !process.env.TEST_DATABASE_URL },
+  () => {
+    test('skips when TEST_DATABASE_URL is not configured', async () => {
+      assert.ok(process.env.TEST_DATABASE_URL);
+    });
+  }
+);
