@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS pack_events (
   name text NOT NULL,
   source_player_event text,
   event_series_key text NOT NULL,
-  draft_letter text CHECK (draft_letter IN ('A', 'B', 'C', 'D', 'SPECIAL')),
+  draft_letter text NOT NULL DEFAULT 'SPECIAL' CHECK (draft_letter IN ('A', 'B', 'C', 'D', 'SPECIAL')),
   draft_type text NOT NULL DEFAULT 'standard',
   pity_group_id text NOT NULL,
   source text NOT NULL DEFAULT 'fc_mobile_event' CHECK (source IN ('fc_mobile_event', 'community', 'zenith_sim')),

@@ -15,6 +15,8 @@ import {
 } from '../src/lib/server/pack-opener/idempotency.mjs';
 
 const TEST_SECRET = 'test-pack-opener-guest-secret-key-32bytes';
+const MAX_AGE_SECONDS = 365 * 24 * 60 * 60;
+const FIXED_NOW_SECONDS = 1_800_000_000;
 
 describe('guest-token', () => {
   it('exposes the expected cookie name and cookie options', () => {
@@ -43,7 +45,7 @@ describe('guest-token', () => {
       welcomeBonusClaimed: true,
       vouchersRemaining: 180,
       lastGrantDateUtc: '2026-12-22',
-      iat: 1797960000
+      iat: Math.floor(Date.now() / 1000)
     };
 
     const token = signGuestReceipt(payload, TEST_SECRET);
@@ -54,14 +56,60 @@ describe('guest-token', () => {
     assert.deepEqual(decoded, payload);
   });
 
+  it('enforces token expiry and rejects far-future iat timestamps', () => {
+    const basePayload = {
+      gid: 'guest-expiry-test',
+      welcomeBonusClaimed: true,
+      vouchersRemaining: 200,
+      lastGrantDateUtc: '2026-12-22'
+    };
+
+    const atMaxAge = signGuestReceipt(
+      { ...basePayload, iat: FIXED_NOW_SECONDS - MAX_AGE_SECONDS },
+      TEST_SECRET
+    );
+    assert.equal(
+      verifyGuestReceipt(atMaxAge, TEST_SECRET, { nowSeconds: FIXED_NOW_SECONDS })?.gid,
+      'guest-expiry-test'
+    );
+
+    const expired = signGuestReceipt(
+      { ...basePayload, iat: FIXED_NOW_SECONDS - MAX_AGE_SECONDS - 1 },
+      TEST_SECRET
+    );
+    assert.equal(
+      verifyGuestReceipt(expired, TEST_SECRET, { nowSeconds: FIXED_NOW_SECONDS }),
+      null
+    );
+
+    const atSkewLimit = signGuestReceipt(
+      { ...basePayload, iat: FIXED_NOW_SECONDS + 300 },
+      TEST_SECRET
+    );
+    assert.equal(
+      verifyGuestReceipt(atSkewLimit, TEST_SECRET, { nowSeconds: FIXED_NOW_SECONDS })?.gid,
+      'guest-expiry-test'
+    );
+
+    const farFuture = signGuestReceipt(
+      { ...basePayload, iat: FIXED_NOW_SECONDS + 301 },
+      TEST_SECRET
+    );
+    assert.equal(
+      verifyGuestReceipt(farFuture, TEST_SECRET, { nowSeconds: FIXED_NOW_SECONDS }),
+      null
+    );
+  });
+
   it('returns null when payload is modified after signing', () => {
+    const now = Math.floor(Date.now() / 1000);
     const token = signGuestReceipt(
       {
         gid: 'guest-abc-123',
         welcomeBonusClaimed: true,
         vouchersRemaining: 100,
         lastGrantDateUtc: '2026-12-22',
-        iat: 1797960000
+        iat: now
       },
       TEST_SECRET
     );
@@ -72,7 +120,7 @@ describe('guest-token', () => {
         welcomeBonusClaimed: false,
         vouchersRemaining: 250,
         lastGrantDateUtc: '2026-12-22',
-        iat: 1797960000
+        iat: now
       })
     ).toString('base64url');
 
@@ -86,7 +134,7 @@ describe('guest-token', () => {
         welcomeBonusClaimed: true,
         vouchersRemaining: 120,
         lastGrantDateUtc: '2026-12-22',
-        iat: 1797960000
+        iat: Math.floor(Date.now() / 1000)
       },
       TEST_SECRET
     );

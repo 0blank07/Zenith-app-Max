@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 export const GUEST_RECEIPT_COOKIE = 'zenith_pack_guest';
 
 const GUEST_RECEIPT_MAX_AGE_SECONDS = 365 * 24 * 60 * 60;
+const MAX_FUTURE_SKEW_SECONDS = 300;
 const BASE64URL_RE = /^[A-Za-z0-9_-]+$/;
 const DEV_FALLBACK_SECRET = 'zenith-pack-guest-dev-secret-32-chars-minimum';
 
@@ -115,12 +116,17 @@ export function signGuestReceipt(payload, secret) {
 }
 
 /**
- * Verify a guest Pack Opener receipt token using constant-time HMAC comparison.
- * Never throws on malformed, tampered, or missing inputs.
+ * Verify a guest Pack Opener receipt token using constant-time HMAC comparison
+ * and enforce `iat` expiry (max age) plus a bounded future clock-skew window.
+ * Never throws on malformed, tampered, expired, or missing inputs.
  */
-export function verifyGuestReceipt(token, secret) {
+export function verifyGuestReceipt(token, secret, { nowSeconds = Math.floor(Date.now() / 1000) } = {}) {
   try {
     if (typeof token !== 'string') {
+      return null;
+    }
+
+    if (typeof nowSeconds !== 'number' || !Number.isFinite(nowSeconds)) {
       return null;
     }
 
@@ -155,7 +161,19 @@ export function verifyGuestReceipt(token, secret) {
     }
 
     const decoded = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8'));
-    return normalizeReceiptPayload(decoded, { requireIat: true });
+    const normalized = normalizeReceiptPayload(decoded, { requireIat: true });
+    if (!normalized) {
+      return null;
+    }
+
+    if (
+      nowSeconds - normalized.iat > GUEST_RECEIPT_MAX_AGE_SECONDS
+      || normalized.iat > nowSeconds + MAX_FUTURE_SKEW_SECONDS
+    ) {
+      return null;
+    }
+
+    return normalized;
   } catch {
     return null;
   }

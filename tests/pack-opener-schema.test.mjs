@@ -106,7 +106,10 @@ describe('018_pack_opener_schema.sql contract', () => {
 
     assert.match(sql, /'preserve_clamped'/);
     assert.match(sql, /'reset_to_new_guarantee'/);
-    assert.match(sql, /draft_letter\s+IN\s*\(\s*'A'\s*,\s*'B'\s*,\s*'C'\s*,\s*'D'\s*,\s*'SPECIAL'\s*\)/i);
+    assert.match(
+      sql,
+      /draft_letter\s+text\s+NOT\s+NULL\s+DEFAULT\s+'SPECIAL'\s+CHECK\s*\(\s*draft_letter\s+IN\s*\(\s*'A'\s*,\s*'B'\s*,\s*'C'\s*,\s*'D'\s*,\s*'SPECIAL'\s*\)\s*\)/i
+    );
     assert.match(sql, /best_10x_score\s+bigint/i);
   });
 });
