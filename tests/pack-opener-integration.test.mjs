@@ -1,6 +1,7 @@
 import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { registerHooks } from 'node:module';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -2432,3 +2433,728 @@ describe(
     });
   }
 );
+
+describe('Pack Opener API Route Handlers (Task 6)', () => {
+  const ROUTE_BLOG_SECRET = 'test-pack-opener-blog-secret-32-chars-min';
+  const ROUTE_GUEST_SECRET = 'test-pack-opener-guest-secret-32-chars-min';
+  const ROUTE_EDITOR_ID = '11111111-1111-4111-8111-111111111111';
+  const ROUTE_ADMIN_ID = '22222222-2222-4222-8222-222222222222';
+  const ROUTE_USER_ID = '33333333-3333-4333-8333-333333333333';
+  const ROUTE_USER_SESSION_TOKEN = 'test-user-session-token-route-suite';
+
+  let hooksInstalled = false;
+  let prevEnv;
+  let prevBlogPool;
+  let prevPlayerPool;
+  let revalidatedPaths;
+  let routeDb;
+  let routePlayerPool;
+  let createSignedBlogSessionToken;
+  let signGuestReceipt;
+  let GUEST_RECEIPT_COOKIE;
+  let routes;
+  let seededEventId;
+  let seededEventSlug;
+  let editorToken;
+  let adminToken;
+
+  function makeFakeUserPool(baseDb, usersById, sessionsByToken) {
+    return {
+      async query(sql, params = []) {
+        const normalized = sql.replace(/\s+/g, ' ').trim();
+        if (normalized.includes('FROM users WHERE id = $1')) {
+          const user = usersById.get(params[0]) || null;
+          return { rows: user ? [{ ...user }] : [], rowCount: user ? 1 : 0 };
+        }
+        if (normalized.includes('FROM sessions s') && normalized.includes('JOIN users u')) {
+          const session = sessionsByToken.get(params[0]) || null;
+          if (!session) return { rows: [], rowCount: 0 };
+          const user = usersById.get(session.user_id) || null;
+          if (!user) return { rows: [], rowCount: 0 };
+          return {
+            rows: [{
+              session_id: session.id,
+              session_user_id: session.user_id,
+              session_token: session.session_token,
+              user_agent: null,
+              ip_address: null,
+              expires_at: session.expires_at,
+              session_created_at: NOW.toISOString(),
+              session_updated_at: NOW.toISOString(),
+              user_id: user.id,
+              name: user.name,
+              display_name: user.name,
+              email: user.email,
+              password_hash: null,
+              role: user.role,
+              is_active: user.is_active,
+              session_version: user.session_version,
+              avatar_url: null,
+              user_created_at: NOW.toISOString(),
+              user_updated_at: NOW.toISOString()
+            }],
+            rowCount: 1
+          };
+        }
+        if (normalized.includes('FROM oauth_accounts WHERE user_id = $1')) {
+          return { rows: [], rowCount: 0 };
+        }
+        return baseDb.query(sql, params);
+      },
+      async connect() {
+        return {
+          query: (sql, params = []) => {
+            const normalized = sql.replace(/\s+/g, ' ').trim();
+            if (normalized.includes('FROM users WHERE id = $1')) {
+              const user = usersById.get(params[0]) || null;
+              return Promise.resolve({ rows: user ? [{ ...user }] : [], rowCount: user ? 1 : 0 });
+            }
+            return baseDb.query(sql, params);
+          },
+          release: () => {}
+        };
+      }
+    };
+  }
+
+  function makeEventBody(overrides = {}) {
+    return {
+      slug: overrides.slug || `route-event-${randomUUID().slice(0, 8)}`,
+      name: overrides.name || 'Route Test Event',
+      eventSeriesKey: overrides.eventSeriesKey || `route-series-${randomUUID().slice(0, 8)}`,
+      draftLetter: overrides.draftLetter || 'A',
+      source: 'fc_mobile_event',
+      status: overrides.status || 'active',
+      probAPpm: 15_000,
+      probBPpm: 180_000,
+      probCPpm: 805_000,
+      guaranteeA: 70,
+      guaranteeB: 10,
+      ovrDecayA: 0.5,
+      ovrDecayB: 0.5,
+      ovrDecayC: 0.5,
+      tradableChancePpm: 100_000,
+      bonusCoins: 1000,
+      poolAssignments: {
+        A: [makePlayerRow({ player_id: 'rt-a1', ovr: 124, position: 'ST' })],
+        B: [makePlayerRow({ player_id: 'rt-b1', ovr: 118, position: 'CM' })],
+        C: [makePlayerRow({ player_id: 'rt-c1', ovr: 110, position: 'CB' })]
+      },
+      ...overrides
+    };
+  }
+
+  before(async () => {
+    prevEnv = {
+      DATABASE_URL: process.env.DATABASE_URL,
+      BLOG_DATABASE_URL: process.env.BLOG_DATABASE_URL,
+      BLOG_SESSION_SECRET: process.env.BLOG_SESSION_SECRET,
+      AUTH_SECRET: process.env.AUTH_SECRET,
+      NODE_ENV: process.env.NODE_ENV
+    };
+    process.env.DATABASE_URL = 'postgres://unused-test:unused@127.0.0.1:5432/unused';
+    process.env.BLOG_DATABASE_URL = 'postgres://unused-test:unused@127.0.0.1:5432/unused';
+    process.env.BLOG_SESSION_SECRET = ROUTE_BLOG_SECRET;
+    process.env.AUTH_SECRET = ROUTE_GUEST_SECRET;
+    process.env.NODE_ENV = 'test';
+
+    prevBlogPool = globalThis.__zenithBlogDatabasePool;
+    prevPlayerPool = globalThis.__zenithPlayerSlugResolverPool;
+    revalidatedPaths = [];
+    globalThis.__packOpenerTestRevalidatedPaths = revalidatedPaths;
+    globalThis.__packOpenerTestCookies = {};
+
+    if (!hooksInstalled) {
+      registerHooks({
+        resolve(specifier, context, nextResolve) {
+          if (specifier === 'next/server') {
+            return nextResolve('next/server.js', context);
+          }
+          if (specifier === 'next/cache') {
+            return { url: 'virtual:pack-opener-next-cache', shortCircuit: true };
+          }
+          if (specifier === 'next/headers') {
+            return { url: 'virtual:pack-opener-next-headers', shortCircuit: true };
+          }
+          return nextResolve(specifier, context);
+        },
+        load(url, context, nextLoad) {
+          if (url === 'virtual:pack-opener-next-cache') {
+            return {
+              format: 'module',
+              shortCircuit: true,
+              source: `export function revalidatePath(p) {
+                if (Array.isArray(globalThis.__packOpenerTestRevalidatedPaths)) {
+                  globalThis.__packOpenerTestRevalidatedPaths.push(p);
+                }
+              }`
+            };
+          }
+          if (url === 'virtual:pack-opener-next-headers') {
+            return {
+              format: 'module',
+              shortCircuit: true,
+              source: `export function cookies() {
+                return {
+                  get(name) {
+                    const bag = globalThis.__packOpenerTestCookies || {};
+                    return Object.hasOwn(bag, name) ? { name, value: bag[name] } : undefined;
+                  }
+                };
+              }`
+            };
+          }
+          return nextLoad(url, context, nextLoad);
+        }
+      });
+      hooksInstalled = true;
+    }
+
+    const sessionMod = await import('../src/lib/server/blog/session.mjs');
+    createSignedBlogSessionToken = sessionMod.createSignedBlogSessionToken;
+    const guestMod = await import('../src/lib/server/pack-opener/guest-token.mjs');
+    signGuestReceipt = guestMod.signGuestReceipt;
+    GUEST_RECEIPT_COOKIE = guestMod.GUEST_RECEIPT_COOKIE;
+
+    editorToken = await createSignedBlogSessionToken(
+      { userId: ROUTE_EDITOR_ID, role: 'editor', sessionVersion: 1 },
+      process.env
+    );
+    adminToken = await createSignedBlogSessionToken(
+      { userId: ROUTE_ADMIN_ID, role: 'admin', sessionVersion: 1 },
+      process.env
+    );
+
+    routeDb = createFakeBlogDb();
+    routePlayerPool = createFakePlayerPool([
+      makePlayerRow({ player_id: 'rt-import-1', name: 'Legit Card', ovr: 114, position: 'ST', event: 'Winter Wonders' }),
+      makePlayerRow({ player_id: 'rt-et-1', name: 'ET 1', ovr: 120, position: 'ST', event: 'Winter Wonders' }),
+      makePlayerRow({ player_id: 'rt-et-2', name: 'ET 2', ovr: 119, position: 'LW', event: 'Winter Wonders' }),
+      makePlayerRow({ player_id: 'rt-et-3', name: 'ET 3', ovr: 118, position: 'CM', event: 'Winter Wonders' }),
+      makePlayerRow({ player_id: 'rt-et-4', name: 'ET 4', ovr: 117, position: 'CB', event: 'Winter Wonders' })
+    ]);
+
+    const usersById = new Map([
+      [ROUTE_EDITOR_ID, {
+        id: ROUTE_EDITOR_ID,
+        name: 'Editor User',
+        email: 'editor@example.test',
+        role: 'editor',
+        is_active: true,
+        session_version: 1,
+        created_at: NOW.toISOString(),
+        updated_at: NOW.toISOString()
+      }],
+      [ROUTE_ADMIN_ID, {
+        id: ROUTE_ADMIN_ID,
+        name: 'Admin User',
+        email: 'admin@example.test',
+        role: 'admin',
+        is_active: true,
+        session_version: 1,
+        created_at: NOW.toISOString(),
+        updated_at: NOW.toISOString()
+      }],
+      [ROUTE_USER_ID, {
+        id: ROUTE_USER_ID,
+        name: 'Player User',
+        email: 'player@example.test',
+        role: 'user',
+        is_active: true,
+        session_version: 1,
+        created_at: NOW.toISOString(),
+        updated_at: NOW.toISOString()
+      }]
+    ]);
+
+    const sessionsByToken = new Map([
+      [ROUTE_USER_SESSION_TOKEN, {
+        id: '44444444-4444-4444-8444-444444444444',
+        user_id: ROUTE_USER_ID,
+        session_token: ROUTE_USER_SESSION_TOKEN,
+        expires_at: new Date(Date.now() + 86_400_000).toISOString()
+      }]
+    ]);
+
+    globalThis.__zenithBlogDatabasePool = makeFakeUserPool(routeDb, usersById, sessionsByToken);
+    globalThis.__zenithPlayerSlugResolverPool = routePlayerPool;
+
+    const seeded = await createPackEventWithRevision(
+      {
+        payload: makeEventBody({ slug: 'route-seeded-event', eventSeriesKey: 'route-seeded-series' }),
+        userId: ROUTE_ADMIN_ID,
+        now: NOW
+      },
+      { withTransaction: routeDb.withTransaction }
+    );
+    seededEventId = seeded.event.id;
+    seededEventSlug = seeded.event.slug;
+
+    routes = {
+      publicEvents: await import('../app/api/pack-opener/events/route.js'),
+      publicEventBySlug: await import('../app/api/pack-opener/events/[slug]/route.js'),
+      publicExtraTime: await import('../app/api/pack-opener/extra-time/route.js'),
+      guestSession: await import('../app/api/pack-opener/guest-session/route.js'),
+      state: await import('../app/api/pack-opener/state/route.js'),
+      history: await import('../app/api/pack-opener/history/route.js'),
+      open: await import('../app/api/pack-opener/open/route.js'),
+      exchange: await import('../app/api/pack-opener/exchange/route.js'),
+      extraTimeOpen: await import('../app/api/pack-opener/extra-time/open/route.js'),
+      extraTimeClaim: await import('../app/api/pack-opener/extra-time/claim/route.js'),
+      inventoryItem: await import('../app/api/pack-opener/inventory/[id]/route.js'),
+      inventoryRestore: await import('../app/api/pack-opener/inventory/[id]/restore/route.js'),
+      inventoryBatchDelete: await import('../app/api/pack-opener/inventory/batch-delete/route.js'),
+      guestImport: await import('../app/api/pack-opener/guest-import/route.js'),
+      adminSourceEvents: await import('../app/api/admin/pack-opener/source-events/route.js'),
+      adminSourcePlayers: await import('../app/api/admin/pack-opener/source-events/players/route.js'),
+      adminEvents: await import('../app/api/admin/pack-opener/events/route.js'),
+      adminEventById: await import('../app/api/admin/pack-opener/events/[id]/route.js'),
+      adminPublish: await import('../app/api/admin/pack-opener/events/[id]/publish/route.js'),
+      adminPause: await import('../app/api/admin/pack-opener/events/[id]/pause/route.js'),
+      adminExtraTimeRefresh: await import('../app/api/admin/pack-opener/extra-time/refresh/route.js')
+    };
+  });
+
+  after(() => {
+    if (prevBlogPool === undefined) delete globalThis.__zenithBlogDatabasePool;
+    else globalThis.__zenithBlogDatabasePool = prevBlogPool;
+    if (prevPlayerPool === undefined) delete globalThis.__zenithPlayerSlugResolverPool;
+    else globalThis.__zenithPlayerSlugResolverPool = prevPlayerPool;
+    delete globalThis.__packOpenerTestCookies;
+    delete globalThis.__packOpenerTestRevalidatedPaths;
+
+    for (const [key, value] of Object.entries(prevEnv || {})) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+
+  test('unauthenticated POST /api/admin/pack-opener/events returns 401 JSON (never 307/500)', async () => {
+    globalThis.__packOpenerTestCookies = {};
+    const req = new Request('http://localhost/api/admin/pack-opener/events', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(makeEventBody())
+    });
+
+    const res = await routes.adminEvents.POST(req);
+    assert.equal(res.status, 401);
+    const body = await res.json();
+    assert.equal(typeof body.error, 'string');
+    assert.equal(res.headers.get('location'), null);
+  });
+
+  test('editor calling admin pause route returns 403 JSON; admin succeeds with 200 and revalidates', async () => {
+    revalidatedPaths.length = 0;
+
+    globalThis.__packOpenerTestCookies = { zenith_blog_admin_session: editorToken };
+    const editorRes = await routes.adminPause.POST(
+      new Request(`http://localhost/api/admin/pack-opener/events/${seededEventId}/pause`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ paused: true, reason: 'Editor attempt' })
+      }),
+      { params: { id: seededEventId } }
+    );
+    assert.equal(editorRes.status, 403);
+    assert.equal(revalidatedPaths.length, 0);
+
+    globalThis.__packOpenerTestCookies = { zenith_blog_admin_session: adminToken };
+    const adminPauseRes = await routes.adminPause.POST(
+      new Request(`http://localhost/api/admin/pack-opener/events/${seededEventId}/pause`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ paused: true, reason: 'Maintenance check' })
+      }),
+      { params: { id: seededEventId } }
+    );
+    assert.equal(adminPauseRes.status, 200);
+    const pausedPayload = await adminPauseRes.json();
+    assert.equal(pausedPayload.event.status, 'paused');
+    assert.ok(revalidatedPaths.includes('/tools/pack-opener'));
+
+    const adminResumeRes = await routes.adminPause.POST(
+      new Request(`http://localhost/api/admin/pack-opener/events/${seededEventId}/pause`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ paused: false })
+      }),
+      { params: { id: seededEventId } }
+    );
+    assert.equal(adminResumeRes.status, 200);
+    const resumedPayload = await adminResumeRes.json();
+    assert.equal(resumedPayload.event.status, 'active');
+  });
+
+  test('garbage zenith_pack_guest cookie fails closed cleanly on /state, /guest-session, and /guest-import', async () => {
+    const garbageCookie = `${GUEST_RECEIPT_COOKIE}=corrupt.%E0%A4%A.not-hmac!!!`;
+
+    const stateRes = await routes.state.GET(
+      new Request('http://localhost/api/pack-opener/state', {
+        headers: { cookie: garbageCookie }
+      })
+    );
+    assert.equal(stateRes.status, 401);
+    const stateBody = await stateRes.json();
+    assert.equal(typeof stateBody.error, 'string');
+
+    const getGuestRes = await routes.guestSession.GET(
+      new Request('http://localhost/api/pack-opener/guest-session', {
+        headers: { cookie: garbageCookie }
+      })
+    );
+    assert.equal(getGuestRes.status, 200);
+    const getGuestBody = await getGuestRes.json();
+    assert.equal(getGuestBody.hasReceipt, false);
+    assert.equal(getGuestBody.receipt, null);
+    assert.equal(getGuestBody.invalidCookie, true);
+    assert.equal(getGuestRes.headers.get('set-cookie'), null);
+
+    const postGuestRes = await routes.guestSession.POST(
+      new Request('http://localhost/api/pack-opener/guest-session', {
+        method: 'POST',
+        headers: { cookie: garbageCookie, 'content-type': 'application/json' },
+        body: JSON.stringify({ vouchersRemaining: 650, welcomeBonusClaimed: false })
+      })
+    );
+    assert.equal(postGuestRes.status, 200);
+    const postGuestBody = await postGuestRes.json();
+    assert.equal(postGuestBody.hasReceipt, true);
+    assert.equal(postGuestBody.receipt.welcomeBonusClaimed, true);
+    assert.equal(postGuestBody.receipt.vouchersRemaining, 250);
+    assert.match(postGuestRes.headers.get('set-cookie') || '', /zenith_pack_guest=/);
+
+    const importRes = await routes.guestImport.POST(
+      new Request('http://localhost/api/pack-opener/guest-import', {
+        method: 'POST',
+        headers: {
+          cookie: `${garbageCookie}; zenith_session=${ROUTE_USER_SESSION_TOKEN}`,
+          'content-type': 'application/json'
+        },
+        body: JSON.stringify({
+          vouchersRemaining: 650,
+          welcomeBonusClaimed: false,
+          guestItems: [{ playerId: 'rt-import-1', pool: 'C', ovr: 999, name: 'SPOOFED' }],
+          guestPity: {}
+        })
+      })
+    );
+    assert.equal(importRes.status, 200);
+    const importBody = await importRes.json();
+    // Corrupt receipt passes null so server grants single initial 250, ignoring spoofed 650.
+    assert.equal(importBody.wallet.vouchersRemaining, 250);
+    assert.equal(importBody.importedCount, 1);
+    assert.equal(importBody.importedItems[0].ovr, 114);
+    assert.match(importRes.headers.get('set-cookie') || '', /Max-Age=0/i);
+  });
+
+  test('valid guest receipt cookie cannot be inflated on POST /guest-session', async () => {
+    const validToken = signGuestReceipt(
+      {
+        gid: 'guest-route-1',
+        welcomeBonusClaimed: true,
+        vouchersRemaining: 120,
+        lastGrantDateUtc: new Date().toISOString().slice(0, 10)
+      },
+      ROUTE_GUEST_SECRET
+    );
+    const res = await routes.guestSession.POST(
+      new Request('http://localhost/api/pack-opener/guest-session', {
+        method: 'POST',
+        headers: {
+          cookie: `${GUEST_RECEIPT_COOKIE}=${validToken}`,
+          'content-type': 'application/json'
+        },
+        body: JSON.stringify({ vouchersRemaining: 650, welcomeBonusClaimed: false })
+      })
+    );
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.receipt.vouchersRemaining, 120);
+    assert.equal(body.receipt.welcomeBonusClaimed, true);
+  });
+
+  test('Idempotency-Key validation and INVALID_JSON handling on mutating user routes', async () => {
+    const authHeaders = {
+      cookie: `zenith_session=${ROUTE_USER_SESSION_TOKEN}`,
+      'content-type': 'application/json'
+    };
+
+    const missingKeyRes = await routes.open.POST(
+      new Request('http://localhost/api/pack-opener/open', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({ eventId: seededEventId, count: 1 })
+      })
+    );
+    assert.equal(missingKeyRes.status, 400);
+    assert.equal((await missingKeyRes.json()).code, 'MISSING_IDEMPOTENCY_KEY');
+
+    const longKeyRes = await routes.open.POST(
+      new Request('http://localhost/api/pack-opener/open', {
+        method: 'POST',
+        headers: { ...authHeaders, 'Idempotency-Key': 'x'.repeat(256) },
+        body: JSON.stringify({ eventId: seededEventId, count: 1 })
+      })
+    );
+    assert.equal(longKeyRes.status, 400);
+    assert.equal((await longKeyRes.json()).code, 'INVALID_IDEMPOTENCY_KEY');
+
+    for (const [handler, url, payload] of [
+      [routes.exchange.POST, 'http://localhost/api/pack-opener/exchange', { targetEventId: seededEventId, recipe: 'pool_b', itemIds: ['a'] }],
+      [routes.extraTimeOpen.POST, 'http://localhost/api/pack-opener/extra-time/open', { poolType: 'top50' }],
+      [routes.extraTimeClaim.POST, 'http://localhost/api/pack-opener/extra-time/claim', { pendingPickId: 'p1', playerId: '1' }]
+    ]) {
+      const res = await handler(
+        new Request(url, {
+          method: 'POST',
+          headers: authHeaders,
+          body: JSON.stringify(payload)
+        })
+      );
+      assert.equal(res.status, 400);
+      assert.equal((await res.json()).code, 'MISSING_IDEMPOTENCY_KEY');
+    }
+
+    const badJsonRes = await routes.open.POST(
+      new Request('http://localhost/api/pack-opener/open', {
+        method: 'POST',
+        headers: { ...authHeaders, 'Idempotency-Key': 'valid-key-1' },
+        body: '{not-valid-json'
+      })
+    );
+    assert.equal(badJsonRes.status, 400);
+    assert.equal((await badJsonRes.json()).code, 'INVALID_JSON');
+  });
+
+  test('public GET routes set Cache-Control and return serverNowUtc + nextGrantAtUtc', async () => {
+    const eventsRes = await routes.publicEvents.GET(new Request('http://localhost/api/pack-opener/events?view=all'));
+    assert.equal(eventsRes.status, 200);
+    assert.equal(eventsRes.headers.get('cache-control'), 'public, s-maxage=60, stale-while-revalidate=300');
+    const eventsBody = await eventsRes.json();
+    assert.ok(Array.isArray(eventsBody.events));
+    assert.ok(eventsBody.serverNowUtc);
+    assert.ok(eventsBody.nextGrantAtUtc);
+
+    const detailRes = await routes.publicEventBySlug.GET(
+      new Request(`http://localhost/api/pack-opener/events/${seededEventSlug}`),
+      { params: { slug: seededEventSlug } }
+    );
+    assert.equal(detailRes.status, 200);
+    assert.equal(detailRes.headers.get('cache-control'), 'public, s-maxage=60, stale-while-revalidate=300');
+    const detailBody = await detailRes.json();
+    assert.equal(detailBody.event.slug, seededEventSlug);
+    assert.ok(detailBody.serverNowUtc);
+    assert.ok(detailBody.nextGrantAtUtc);
+
+    const etRes = await routes.publicExtraTime.GET(new Request('http://localhost/api/pack-opener/extra-time'));
+    assert.equal(etRes.status, 200);
+    assert.equal(etRes.headers.get('cache-control'), 'public, s-maxage=60, stale-while-revalidate=300');
+    const etBody = await etRes.json();
+    assert.ok(Array.isArray(etBody.pools));
+    assert.ok(etBody.serverNowUtc);
+    assert.ok(etBody.nextGrantAtUtc);
+  });
+
+  test('admin routes validate guaranteeA/guaranteeB bounds and revalidate on create/publish/refresh', async () => {
+    globalThis.__packOpenerTestCookies = { zenith_blog_admin_session: editorToken };
+    revalidatedPaths.length = 0;
+
+    const badBoundsRes = await routes.adminEvents.POST(
+      new Request('http://localhost/api/admin/pack-opener/events', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(makeEventBody({ guaranteeA: 10, guaranteeB: 15 }))
+      })
+    );
+    assert.equal(badBoundsRes.status, 400);
+    assert.equal((await badBoundsRes.json()).code, 'INVALID_GUARANTEE');
+
+    const overMaxRes = await routes.adminEvents.POST(
+      new Request('http://localhost/api/admin/pack-opener/events', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(makeEventBody({ guaranteeA: 501, guaranteeB: 10 }))
+      })
+    );
+    assert.equal(overMaxRes.status, 400);
+    assert.equal((await overMaxRes.json()).code, 'INVALID_GUARANTEE');
+
+    const createRes = await routes.adminEvents.POST(
+      new Request('http://localhost/api/admin/pack-opener/events', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(makeEventBody({ slug: 'route-created-event' }))
+      })
+    );
+    assert.equal(createRes.status, 201);
+    const created = await createRes.json();
+    assert.equal(created.event.slug, 'route-created-event');
+    assert.ok(revalidatedPaths.includes('/tools/pack-opener'));
+
+    revalidatedPaths.length = 0;
+    const refreshRes = await routes.adminExtraTimeRefresh.POST(
+      new Request('http://localhost/api/admin/pack-opener/extra-time/refresh', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ poolType: 'top50', decay: 0.5 })
+      })
+    );
+    assert.equal(refreshRes.status, 200);
+    assert.ok(revalidatedPaths.includes('/tools/pack-opener'));
+
+    const sourceEventsRes = await routes.adminSourceEvents.GET(
+      new Request('http://localhost/api/admin/pack-opener/source-events?query=Winter&limit=10')
+    );
+    assert.equal(sourceEventsRes.status, 200);
+    assert.ok((await sourceEventsRes.json()).events.length >= 1);
+
+    const sourcePlayersRes = await routes.adminSourcePlayers.GET(
+      new Request('http://localhost/api/admin/pack-opener/source-events/players?event=Winter%20Wonders')
+    );
+    assert.equal(sourcePlayersRes.status, 200);
+    assert.ok((await sourcePlayersRes.json()).players.length >= 1);
+
+    const listAdminRes = await routes.adminEvents.GET();
+    assert.equal(listAdminRes.status, 200);
+    assert.ok((await listAdminRes.json()).events.length >= 2);
+
+    const getAdminRes = await routes.adminEventById.GET(
+      new Request(`http://localhost/api/admin/pack-opener/events/${created.event.id}`),
+      { params: { id: created.event.id } }
+    );
+    assert.equal(getAdminRes.status, 200);
+
+    revalidatedPaths.length = 0;
+    const publishRes = await routes.adminPublish.POST(
+      new Request(`http://localhost/api/admin/pack-opener/events/${created.event.id}/publish`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(makeEventBody({ guaranteeA: 50, guaranteeB: 10 }))
+      }),
+      { params: { id: created.event.id } }
+    );
+    assert.equal(publishRes.status, 200);
+    assert.equal((await publishRes.json()).revision.revision_number, 2);
+    assert.ok(revalidatedPaths.includes('/tools/pack-opener'));
+
+    revalidatedPaths.length = 0;
+    const patchRes = await routes.adminEventById.PATCH(
+      new Request(`http://localhost/api/admin/pack-opener/events/${created.event.id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(makeEventBody({ guaranteeA: 40, guaranteeB: 10 }))
+      }),
+      { params: { id: created.event.id } }
+    );
+    assert.equal(patchRes.status, 200);
+    assert.equal((await patchRes.json()).revision.revision_number, 3);
+    assert.ok(revalidatedPaths.includes('/tools/pack-opener'));
+  });
+
+  test('authenticated user routes execute open, history, inventory delete/restore/batch-delete, extra-time, and exchange', async () => {
+    const authCookie = `zenith_session=${ROUTE_USER_SESSION_TOKEN}`;
+    const jsonHeaders = (key) => ({
+      cookie: authCookie,
+      'content-type': 'application/json',
+      ...(key ? { 'Idempotency-Key': key } : {})
+    });
+
+    const stateRes = await routes.state.GET(
+      new Request('http://localhost/api/pack-opener/state', { headers: { cookie: authCookie } })
+    );
+    assert.equal(stateRes.status, 200);
+    const stateBody = await stateRes.json();
+    assert.equal(stateBody.wallet.userId, ROUTE_USER_ID);
+    assert.equal(stateBody.wallet.vouchersRemaining, 250);
+
+    const openRes = await routes.open.POST(
+      new Request('http://localhost/api/pack-opener/open', {
+        method: 'POST',
+        headers: jsonHeaders('rt-open-10'),
+        body: JSON.stringify({ eventId: seededEventId, count: 10 })
+      })
+    );
+    assert.equal(openRes.status, 200);
+    const opened = await openRes.json();
+    assert.equal(opened.pulls.length, 10);
+
+    const historyRes = await routes.history.GET(
+      new Request('http://localhost/api/pack-opener/history?limit=5', { headers: { cookie: authCookie } })
+    );
+    assert.equal(historyRes.status, 200);
+    const historyBody = await historyRes.json();
+    assert.equal(historyBody.items.length, 5);
+    assert.ok(historyBody.nextCursor);
+
+    const badLimitRes = await routes.history.GET(
+      new Request('http://localhost/api/pack-opener/history?limit=abc', { headers: { cookie: authCookie } })
+    );
+    assert.equal(badLimitRes.status, 400);
+
+    const firstId = opened.inventoryItems[0].id;
+    const delRes = await routes.inventoryItem.DELETE(
+      new Request(`http://localhost/api/pack-opener/inventory/${firstId}`, {
+        method: 'DELETE',
+        headers: { cookie: authCookie }
+      }),
+      { params: { id: firstId } }
+    );
+    assert.equal(delRes.status, 200);
+
+    const restoreRes = await routes.inventoryRestore.POST(
+      new Request(`http://localhost/api/pack-opener/inventory/${firstId}/restore`, {
+        method: 'POST',
+        headers: { cookie: authCookie }
+      }),
+      { params: { id: firstId } }
+    );
+    assert.equal(restoreRes.status, 200);
+
+    const batchRes = await routes.inventoryBatchDelete.POST(
+      new Request('http://localhost/api/pack-opener/inventory/batch-delete', {
+        method: 'POST',
+        headers: jsonHeaders(),
+        body: JSON.stringify({ itemIds: [firstId] })
+      })
+    );
+    assert.equal(batchRes.status, 200);
+
+    const etOpenRes = await routes.extraTimeOpen.POST(
+      new Request('http://localhost/api/pack-opener/extra-time/open', {
+        method: 'POST',
+        headers: jsonHeaders('rt-et-open-1'),
+        body: JSON.stringify({ poolType: 'top50' })
+      })
+    );
+    assert.equal(etOpenRes.status, 200);
+    const etOpened = await etOpenRes.json();
+    assert.equal(etOpened.pendingPick.choices.length, 4);
+
+    const etClaimRes = await routes.extraTimeClaim.POST(
+      new Request('http://localhost/api/pack-opener/extra-time/claim', {
+        method: 'POST',
+        headers: jsonHeaders('rt-et-claim-1'),
+        body: JSON.stringify({
+          pendingPickId: etOpened.pendingPick.id,
+          playerId: etOpened.pendingPick.choices[0].playerId
+        })
+      })
+    );
+    assert.equal(etClaimRes.status, 200);
+    assert.equal((await etClaimRes.json()).inventoryItem.sourceLabel, 'Extra Time Top 50');
+
+    // Seed 10 Pool C cards for a quick exchange route smoke test.
+    const fodderIds = routeDb.seedInventory(ROUTE_USER_ID, 10, 'C', 108).map((i) => i.id);
+    const exRes = await routes.exchange.POST(
+      new Request('http://localhost/api/pack-opener/exchange', {
+        method: 'POST',
+        headers: jsonHeaders('rt-ex-1'),
+        body: JSON.stringify({ targetEventId: seededEventId, recipe: 'pool_b', itemIds: fodderIds })
+      })
+    );
+    const exBody = await exRes.json();
+    assert.equal(exRes.status, 200, JSON.stringify(exBody));
+    assert.equal(exBody.rewardItem.pool, 'B');
+  });
+});
