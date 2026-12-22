@@ -52,9 +52,23 @@ function compareAscii(left, right) {
   return 0;
 }
 
+function parseSortableOvr(value) {
+  if (value === null || value === undefined || typeof value === 'boolean') {
+    return Infinity;
+  }
+  if (typeof value !== 'number' && typeof value !== 'string') {
+    return Infinity;
+  }
+  if (typeof value === 'string' && value.trim() === '') {
+    return Infinity;
+  }
+  const num = Number(value);
+  return Number.isFinite(num) ? num : Infinity;
+}
+
 function compareFodderPriority(left, right) {
-  const leftOvr = Number.isFinite(Number(left.ovr)) ? Number(left.ovr) : Infinity;
-  const rightOvr = Number.isFinite(Number(right.ovr)) ? Number(right.ovr) : Infinity;
+  const leftOvr = parseSortableOvr(left.ovr);
+  const rightOvr = parseSortableOvr(right.ovr);
   if (leftOvr !== rightOvr) {
     return leftOvr - rightOvr;
   }

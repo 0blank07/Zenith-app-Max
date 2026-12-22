@@ -423,3 +423,25 @@ test('autoSelectLowestFodder picks lowest-OVR eligible items sorted by ovr then 
     { ok: true }
   );
 });
+
+test('autoSelectLowestFodder treats null, blank, and boolean ovr values as Infinity instead of 0', () => {
+  const inventoryItems = [
+    makeItem('c-null', 'C', null, { createdAt: '2026-12-01T00:00:00Z' }),
+    makeItem('c-empty', 'C', '', { createdAt: '2026-12-01T00:00:00Z' }),
+    makeItem('c-spaces', 'C', '   ', { createdAt: '2026-12-01T00:00:00Z' }),
+    makeItem('c-bool', 'C', false, { createdAt: '2026-12-01T00:00:00Z' }),
+    ...Array.from({ length: 10 }, (_, idx) =>
+      makeItem(`c-valid-${idx}`, 'C', 110 + idx, { createdAt: '2026-12-20T00:00:00Z' })
+    )
+  ];
+
+  const selected = autoSelectLowestFodder({ recipe: 'pool_b', inventoryItems });
+  assert.equal(selected.length, 10);
+  for (const blankId of ['c-null', 'c-empty', 'c-spaces', 'c-bool']) {
+    assert.ok(!selected.includes(blankId), `expected ${blankId} not to be auto-selected ahead of valid OVR`);
+  }
+  assert.deepEqual(
+    selected,
+    Array.from({ length: 10 }, (_, idx) => `c-valid-${idx}`)
+  );
+});
