@@ -5,6 +5,8 @@ import {
   jsonOk
 } from '../_shared/http.js';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET() {
   try {
     const data = await getActiveExtraTimePools();

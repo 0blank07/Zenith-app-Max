@@ -2874,6 +2874,69 @@ describe('Pack Opener API Route Handlers (Task 6)', () => {
     assert.equal(body.receipt.welcomeBonusClaimed, true);
   });
 
+  test('guest-session applies downward clamp before UTC daily grant (never loses +70 or inflates)', async () => {
+    const yesterdayUtc = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const priorDayToken = signGuestReceipt(
+      {
+        gid: 'guest-rollover-1',
+        welcomeBonusClaimed: true,
+        vouchersRemaining: 120,
+        lastGrantDateUtc: yesterdayUtc
+      },
+      ROUTE_GUEST_SECRET
+    );
+
+    const spentRes = await routes.guestSession.POST(
+      new Request('http://localhost/api/pack-opener/guest-session', {
+        method: 'POST',
+        headers: {
+          cookie: `${GUEST_RECEIPT_COOKIE}=${priorDayToken}`,
+          'content-type': 'application/json'
+        },
+        body: JSON.stringify({ vouchersRemaining: 100, welcomeBonusClaimed: false })
+      })
+    );
+    assert.equal(spentRes.status, 200);
+    const spentBody = await spentRes.json();
+    assert.equal(spentBody.receipt.vouchersRemaining, 170);
+    assert.equal(spentBody.grantedAmount, 70);
+    assert.equal(spentBody.walletFull, false);
+    assert.equal(spentBody.receipt.welcomeBonusClaimed, true);
+
+    const zeroRes = await routes.guestSession.POST(
+      new Request('http://localhost/api/pack-opener/guest-session', {
+        method: 'POST',
+        headers: {
+          cookie: `${GUEST_RECEIPT_COOKIE}=${priorDayToken}`,
+          'content-type': 'application/json'
+        },
+        body: JSON.stringify({ vouchersRemaining: 0 })
+      })
+    );
+    assert.equal(zeroRes.status, 200);
+    const zeroBody = await zeroRes.json();
+    assert.equal(zeroBody.receipt.vouchersRemaining, 70);
+    assert.equal(zeroBody.grantedAmount, 70);
+    assert.equal(zeroBody.walletFull, false);
+
+    const spoofRes = await routes.guestSession.POST(
+      new Request('http://localhost/api/pack-opener/guest-session', {
+        method: 'POST',
+        headers: {
+          cookie: `${GUEST_RECEIPT_COOKIE}=${priorDayToken}`,
+          'content-type': 'application/json'
+        },
+        body: JSON.stringify({ vouchersRemaining: 650, welcomeBonusClaimed: false })
+      })
+    );
+    assert.equal(spoofRes.status, 200);
+    const spoofBody = await spoofRes.json();
+    assert.equal(spoofBody.receipt.vouchersRemaining, 190);
+    assert.equal(spoofBody.grantedAmount, 70);
+    assert.equal(spoofBody.walletFull, false);
+    assert.equal(spoofBody.receipt.welcomeBonusClaimed, true);
+  });
+
   test('Idempotency-Key validation and INVALID_JSON handling on mutating user routes', async () => {
     const authHeaders = {
       cookie: `zenith_session=${ROUTE_USER_SESSION_TOKEN}`,
@@ -2947,6 +3010,7 @@ describe('Pack Opener API Route Handlers (Task 6)', () => {
     assert.ok(detailBody.serverNowUtc);
     assert.ok(detailBody.nextGrantAtUtc);
 
+    assert.equal(routes.publicExtraTime.dynamic, 'force-dynamic');
     const etRes = await routes.publicExtraTime.GET(new Request('http://localhost/api/pack-opener/extra-time'));
     assert.equal(etRes.status, 200);
     assert.equal(etRes.headers.get('cache-control'), 'public, s-maxage=60, stale-while-revalidate=300');

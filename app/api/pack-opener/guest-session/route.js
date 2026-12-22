@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { MAX_VOUCHERS, WELCOME_VOUCHERS } from '../../../../src/lib/pack-opener/constants.mjs';
+import { WELCOME_VOUCHERS } from '../../../../src/lib/pack-opener/constants.mjs';
 import {
   getUtcDateString,
   getNextUtcResetIso,
@@ -69,28 +69,27 @@ export async function POST(request) {
       };
       grantedAmount = WELCOME_VOUCHERS;
     } else {
+      // Only allow client sync to reduce the pre-grant server-signed balance, never inflate it.
+      let baseBalance = verified.vouchersRemaining;
+      const reported = parsed.body.vouchersRemaining;
+      if (typeof reported === 'number' && Number.isFinite(reported) && reported >= 0) {
+        baseBalance = Math.min(verified.vouchersRemaining, Math.floor(reported));
+      }
+
       const grant = applyDailyGrant({
-        vouchersRemaining: verified.vouchersRemaining,
+        vouchersRemaining: baseBalance,
         lastGrantDateUtc: verified.lastGrantDateUtc,
         now
       });
       grantedAmount = grant.grantedAmount;
       walletFull = grant.walletFull;
 
-      // Only allow client sync to reduce the server-signed receipt balance, never inflate it.
-      let nextBalance = grant.vouchersRemaining;
-      const reported = parsed.body.vouchersRemaining;
-      if (typeof reported === 'number' && Number.isFinite(reported) && reported >= 0) {
-        nextBalance = Math.min(grant.vouchersRemaining, Math.floor(reported));
-      }
-
       nextPayload = {
         gid: verified.gid,
         welcomeBonusClaimed: true,
-        vouchersRemaining: nextBalance,
+        vouchersRemaining: grant.vouchersRemaining,
         lastGrantDateUtc: grant.lastGrantDateUtc
       };
-      walletFull = nextBalance >= MAX_VOUCHERS;
     }
 
     let token;
