@@ -6,9 +6,12 @@ import { isBlogAdmin } from '../../../../src/lib/server/blog/permissions.mjs';
 import { getBlogDashboardCounts } from '../../../../src/lib/server/blog/repository.mjs';
 import { getRedeemDashboardCounts } from '../../../../src/lib/server/redeem-codes/repository.mjs';
 import {
+  PackOpenerError,
   getAdminPackEvent,
   listAdminPackEvents
 } from '../../../../src/lib/server/pack-opener/repository.mjs';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const dynamic = 'force-dynamic';
 
@@ -26,16 +29,27 @@ export default async function EditPackOpenerEventPage({ params }) {
     nextPath: eventId ? `/admin/pack-opener/${encodeURIComponent(eventId)}` : '/admin/pack-opener'
   });
 
-  if (!eventId) {
+  if (!eventId || !UUID_RE.test(eventId)) {
     notFound();
   }
 
-  const [blogCounts, redeemCounts, events, eventData] = await Promise.all([
-    getBlogDashboardCounts(),
-    getRedeemDashboardCounts(),
-    listAdminPackEvents(),
-    getAdminPackEvent(eventId)
-  ]);
+  let eventData = null;
+  let blogCounts;
+  let redeemCounts;
+  let events;
+  try {
+    [blogCounts, redeemCounts, events, eventData] = await Promise.all([
+      getBlogDashboardCounts(),
+      getRedeemDashboardCounts(),
+      listAdminPackEvents(),
+      getAdminPackEvent(eventId)
+    ]);
+  } catch (err) {
+    if (err instanceof PackOpenerError && (err.status === 400 || err.code === 'INVALID_ID')) {
+      notFound();
+    }
+    throw err;
+  }
 
   if (!eventData?.event) {
     notFound();

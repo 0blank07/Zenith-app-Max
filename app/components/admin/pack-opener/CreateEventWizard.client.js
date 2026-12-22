@@ -354,6 +354,16 @@ export default function CreateEventWizard({
   const sourceAbortRef = useRef(null);
   const playersAbortRef = useRef(null);
   const rowSeqRef = useRef(0);
+  const rowsRef = useRef(rows);
+  const lastCheckedRef = useRef({
+    eventName: initialEvent?.sourcePlayerEvent || '',
+    seriesKey: initialEvent?.eventSeriesKey || '',
+    draftLetter: initialEvent?.draftLetter || 'A'
+  });
+
+  useEffect(() => {
+    rowsRef.current = rows;
+  }, [rows]);
 
   const nextRowId = useCallback((playerId) => {
     rowSeqRef.current += 1;
@@ -464,14 +474,19 @@ export default function CreateEventWizard({
       const excluded = Array.isArray(data?.excludedEarlierCards) ? data.excludedEarlierCards : [];
       const map = data?.earlierDraftMap && typeof data.earlierDraftMap === 'object' ? data.earlierDraftMap : {};
 
+      lastCheckedRef.current = {
+        eventName: trimmedEvent,
+        seriesKey: String(seriesKeyValue || '').trim(),
+        draftLetter: String(draftLetterValue || '').trim()
+      };
       setEarlierDraftMap(map);
-      setExcludedEarlierCards(excluded.map((p) => buildRowFromPlayer(p, {
-        rowId: nextRowId(p.playerId),
-        pool: 'C',
-        earlierDrafts: p.earlierDrafts
-      })));
 
       if (replaceRows) {
+        setExcludedEarlierCards(excluded.map((p) => buildRowFromPlayer(p, {
+          rowId: nextRowId(p.playerId),
+          pool: 'C',
+          earlierDrafts: p.earlierDrafts
+        })));
         const cutoffs = suggestCutoffs(loadedPlayers);
         setPoolAMinOvr(String(cutoffs.poolA));
         setPoolBMinOvr(String(cutoffs.poolB));
@@ -482,6 +497,21 @@ export default function CreateEventWizard({
         }));
         setRows(applyAutoBucket(normalizedRows, cutoffs.poolA, cutoffs.poolB));
         setManuallyExcludedRows([]);
+      } else {
+        const includedIds = new Set(rowsRef.current.map((r) => r.playerId));
+        setExcludedEarlierCards(
+          excluded
+            .filter((p) => !includedIds.has(String(p.playerId || '').trim()))
+            .map((p) => buildRowFromPlayer(p, {
+              rowId: nextRowId(p.playerId),
+              pool: 'C',
+              earlierDrafts: p.earlierDrafts
+            }))
+        );
+        setRows((prev) => prev.map((r) => ({
+          ...r,
+          earlierDrafts: Array.isArray(map[r.playerId]) ? map[r.playerId] : []
+        })));
       }
     } catch (err) {
       if (err?.name !== 'AbortError') {
@@ -494,7 +524,29 @@ export default function CreateEventWizard({
     }
   }, [nextRowId]);
 
+  useEffect(() => {
+    if (isEdit || !selectedSourceEvent) return undefined;
+    const effectiveSeries = (eventSeriesKey || slug).trim();
+    if (
+      lastCheckedRef.current.eventName === selectedSourceEvent
+      && lastCheckedRef.current.seriesKey === effectiveSeries
+      && lastCheckedRef.current.draftLetter === draftLetter
+    ) {
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      loadPlayersForEvent({
+        eventName: selectedSourceEvent,
+        seriesKeyValue: effectiveSeries,
+        draftLetterValue: draftLetter,
+        replaceRows: false
+      });
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [isEdit, selectedSourceEvent, eventSeriesKey, slug, draftLetter, loadPlayersForEvent]);
+
   const handleSelectSourceEvent = (eventItem) => {
+    if (isEdit) return;
     const eventName = eventItem.event;
     setSelectedSourceEvent(eventName);
     setSourceEventQuery(eventName);
@@ -531,6 +583,14 @@ export default function CreateEventWizard({
 
   const handleReloadSourcePlayers = () => {
     if (!selectedSourceEvent) return;
+    if (
+      isEdit
+      && rows.length > 0
+      && typeof window !== 'undefined'
+      && !window.confirm('Reloading cards from the source event will replace your current Pool A/B/C assignments and manual weights. Continue?')
+    ) {
+      return;
+    }
     loadPlayersForEvent({
       eventName: selectedSourceEvent,
       seriesKeyValue: eventSeriesKey || slug,
@@ -592,12 +652,19 @@ export default function CreateEventWizard({
 
   const handleIncludeExcludedEarlier = (card) => {
     setExcludedEarlierCards((prev) => prev.filter((item) => item.rowId !== card.rowId));
+    if (rowsRef.current.some((r) => r.playerId === card.playerId)) {
+      return;
+    }
     const cutA = Number(poolAMinOvr);
     const cutB = Number(poolBMinOvr);
     const targetPool = Number.isFinite(cutA) && card.ovr >= cutA
       ? 'A'
       : (Number.isFinite(cutB) && card.ovr >= cutB ? 'B' : 'C');
-    setRows((prev) => [{ ...card, pool: targetPool, isMaxOvr: false }, ...prev]);
+    setRows((prev) => (
+      prev.some((r) => r.playerId === card.playerId)
+        ? prev
+        : [{ ...card, pool: targetPool, isMaxOvr: false }, ...prev]
+    ));
   };
 
   const handleRestoreManuallyExcluded = (card) => {
@@ -881,27 +948,34 @@ export default function CreateEventWizard({
     setSubmitError('');
     setSubmitSuccess('');
 
-    const serializeCard = (row) => ({
-      playerId: row.playerId,
-      name: row.name,
-      ovr: Number(row.ovr),
-      position: row.position,
-      alternatePosition: row.alternatePosition,
-      eventName: row.eventName,
-      nation: row.nation,
-      club: row.club,
-      league: row.league,
-      cardBackground: row.cardBackground,
-      playerImage: row.playerImage,
-      nationFlag: row.nationFlag,
-      clubFlag: row.clubFlag,
-      leagueImage: row.leagueImage,
-      colorRating: row.colorRating,
-      colorPosition: row.colorPosition,
-      colorName: row.colorName,
-      isUntradable: Boolean(row.isUntradable),
-      isMaxOvr: Boolean(row.isMaxOvr)
-    });
+    const serializeCard = (row) => {
+      const manualRaw = String(row.manualWeight ?? '').trim();
+      const card = {
+        playerId: row.playerId,
+        name: row.name,
+        ovr: Number(row.ovr),
+        position: row.position,
+        alternatePosition: row.alternatePosition,
+        eventName: row.eventName,
+        nation: row.nation,
+        club: row.club,
+        league: row.league,
+        cardBackground: row.cardBackground,
+        playerImage: row.playerImage,
+        nationFlag: row.nationFlag,
+        clubFlag: row.clubFlag,
+        leagueImage: row.leagueImage,
+        colorRating: row.colorRating,
+        colorPosition: row.colorPosition,
+        colorName: row.colorName,
+        isUntradable: Boolean(row.isUntradable),
+        isMaxOvr: Boolean(row.isMaxOvr)
+      };
+      if (POSITIVE_INT_RE.test(manualRaw) && Number(manualRaw) >= 1) {
+        card.weightPpm = Number(manualRaw);
+      }
+      return card;
+    };
 
     const revisionPayload = {
       probAPpm: probA.ppm,
@@ -1134,12 +1208,16 @@ export default function CreateEventWizard({
                   id="source-event-combobox"
                   type="text"
                   role="combobox"
-                  aria-expanded={sourceDropdownOpen}
+                  aria-expanded={isEdit ? false : sourceDropdownOpen}
                   aria-controls="source-event-listbox"
                   aria-autocomplete="list"
                   value={sourceEventQuery}
-                  onFocus={() => setSourceDropdownOpen(true)}
+                  disabled={isEdit}
+                  onFocus={() => {
+                    if (!isEdit) setSourceDropdownOpen(true);
+                  }}
                   onChange={(e) => {
+                    if (isEdit) return;
                     setSourceEventQuery(e.target.value);
                     setSourceDropdownOpen(true);
                   }}
@@ -1159,7 +1237,7 @@ export default function CreateEventWizard({
                 ) : null}
               </div>
 
-              {sourceDropdownOpen ? (
+              {!isEdit && sourceDropdownOpen ? (
                 <div
                   id="source-event-listbox"
                   role="listbox"
@@ -1201,6 +1279,7 @@ export default function CreateEventWizard({
             ) : selectedSourceEvent ? (
               <span className={styles.hint}>
                 Selected source event: <strong>{selectedSourceEvent}</strong>
+                {isEdit ? ' (anchored to this series on revision updates; Reload Cards asks before replacing your pools)' : ''}
                 {playersLoading ? ' · loading cards...' : ` · ${rows.length} included, ${excludedEarlierCards.length} excluded from earlier drafts`}
               </span>
             ) : (
@@ -1310,19 +1389,25 @@ export default function CreateEventWizard({
             </label>
             <select
               id="pack-status-select"
-              value={status}
+              value={isEdit && initialEvent.status === 'paused' ? '' : status}
+              disabled={isEdit && initialEvent.status === 'paused'}
               onChange={(e) => setStatus(e.target.value)}
               className={styles.select}
             >
               {isEdit && !['draft', 'upcoming', 'active'].includes(String(initialEvent.status || '').toLowerCase()) ? (
                 <option value="">Keep current status ({initialEvent.status})</option>
               ) : null}
-              {STATUS_OPTIONS.map((opt) => (
+              {!(isEdit && initialEvent.status === 'paused') ? STATUS_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
                 </option>
-              ))}
+              )) : null}
             </select>
+            {isEdit && initialEvent.status === 'paused' ? (
+              <span className={styles.hint}>
+                Paused drafts cannot be resumed via revision publish; use the admin-only Resume action on the event list.
+              </span>
+            ) : null}
           </div>
 
           <div className={styles.field}>
@@ -1666,9 +1751,9 @@ export default function CreateEventWizard({
             </div>
           ) : null}
 
-          <div className={styles.bannerWarn}>
-            <strong>Manual weight overrides (preview only):</strong> The current server publish endpoint recomputes saved card weights solely from each pool&apos;s OVR decay value. Any manual weight typed below updates the live pre-publish preview for comparison only and is not persisted on save.
-            {hasManualOverrides ? ' (One or more preview overrides are currently active.)' : ''}
+          <div className={styles.bannerInfo}>
+            <strong>Manual weight overrides (persisted):</strong> Leave a pool&apos;s manual weights blank to compute weights from its OVR decay slider. Entering positive integer weights on any card in a pool persists those relative weights normalized strictly to 1,000,000 ppm on save.
+            {hasManualOverrides ? ' (One or more manual weight overrides are currently active.)' : ''}
           </div>
         </div>
 
@@ -1773,7 +1858,7 @@ export default function CreateEventWizard({
                   <th>Pos</th>
                   <th>Pool</th>
                   <th>Max OVR</th>
-                  <th>Manual Weight (preview)</th>
+                  <th>Manual Weight</th>
                   <th>Base %</th>
                   <th>Est. Long-Run %</th>
                 </tr>
@@ -1808,7 +1893,7 @@ export default function CreateEventWizard({
                                 </span>
                               ) : null}
                               {weightInfo?.isManual ? (
-                                <span className={styles.overrideBadge}>Preview override</span>
+                                <span className={styles.overrideBadge}>Manual weight</span>
                               ) : null}
                             </div>
                           </div>
@@ -1854,7 +1939,7 @@ export default function CreateEventWizard({
                             type="number"
                             min="1"
                             step="1"
-                            aria-label={`Manual preview weight for ${row.name}`}
+                            aria-label={`Manual weight for ${row.name}`}
                             value={row.manualWeight}
                             placeholder={weightInfo ? String(weightInfo.autoWeightPpm) : 'auto'}
                             onChange={(e) => handleRowManualWeightChange(row.rowId, e.target.value)}
@@ -2062,7 +2147,7 @@ export default function CreateEventWizard({
                                     </div>
                                     <span className={styles.cellMeta}>
                                       ID: {row.playerId}
-                                      {wInfo?.isManual ? ' · Manual preview weight' : ''}
+                                      {wInfo?.isManual ? ' · Manual weight override' : ''}
                                     </span>
                                   </div>
                                 </div>

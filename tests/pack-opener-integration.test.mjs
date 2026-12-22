@@ -1960,6 +1960,146 @@ describe('repository transactional behaviors (fake-client suite)', () => {
     assert.ok(db.eventsLog.some((e) => e.sql.includes('created_at::text AS cursor_created_at')));
     assert.ok(db.eventsLog.some((e) => e.sql.includes('$2::timestamptz')));
   });
+
+  test('review fixes: publishNewPackEventRevision rejects unpausing a paused draft (403 ADMIN_ONLY_UNPAUSE)', async () => {
+    const db = createFakeBlogDb();
+    const adminId = randomUUID();
+
+    const { event } = await createPackEventWithRevision(
+      { payload: makeStandardEventPayload({ status: 'active' }), userId: adminId, now: NOW },
+      { withTransaction: db.withTransaction, query: db.query }
+    );
+
+    await setPackEventPauseState(
+      { eventId: event.id, paused: true, reason: 'Balance audit', userId: adminId, now: NOW },
+      { withTransaction: db.withTransaction }
+    );
+
+    for (const attemptedStatus of ['active', 'upcoming', 'draft']) {
+      await assert.rejects(
+        () => publishNewPackEventRevision(
+          {
+            eventId: event.id,
+            payload: makeStandardEventPayload({ status: attemptedStatus }),
+            userId: adminId,
+            now: NOW
+          },
+          { withTransaction: db.withTransaction }
+        ),
+        (err) => err instanceof PackOpenerError && err.status === 403 && err.code === 'ADMIN_ONLY_UNPAUSE'
+      );
+    }
+
+    // Omitting status or explicitly keeping 'paused' still lets admins edit pools without unpausing.
+    const implicitPayload = makeStandardEventPayload({ guaranteeA: 60, guaranteeB: 10 });
+    delete implicitPayload.status;
+    const keepPausedImplicit = await publishNewPackEventRevision(
+      {
+        eventId: event.id,
+        payload: implicitPayload,
+        userId: adminId,
+        now: NOW
+      },
+      { withTransaction: db.withTransaction }
+    );
+    assert.equal(keepPausedImplicit.event.status, 'paused');
+    assert.equal(keepPausedImplicit.revision.revision_number, 2);
+
+    const keepPausedExplicit = await publishNewPackEventRevision(
+      {
+        eventId: event.id,
+        payload: makeStandardEventPayload({ status: 'paused', guaranteeA: 55, guaranteeB: 10 }),
+        userId: adminId,
+        now: NOW
+      },
+      { withTransaction: db.withTransaction }
+    );
+    assert.equal(keepPausedExplicit.event.status, 'paused');
+    assert.equal(keepPausedExplicit.revision.revision_number, 3);
+
+    // Non-paused event cannot be paused via revision publish (must use admin /pause endpoint).
+    const { event: activeEvent } = await createPackEventWithRevision(
+      { payload: makeStandardEventPayload({ slug: 'non-paused-event', status: 'active' }), userId: adminId, now: NOW },
+      { withTransaction: db.withTransaction, query: db.query }
+    );
+    await assert.rejects(
+      () => publishNewPackEventRevision(
+        {
+          eventId: activeEvent.id,
+          payload: makeStandardEventPayload({ status: 'paused' }),
+          userId: adminId,
+          now: NOW
+        },
+        { withTransaction: db.withTransaction }
+      ),
+      (err) => err instanceof PackOpenerError && err.status === 400 && err.code === 'INVALID_STATUS'
+    );
+  });
+
+  test('review fixes: manual weightPpm overrides persist normalized to 1_000_000 and reject invalid weights', async () => {
+    const db = createFakeBlogDb();
+    const adminId = randomUUID();
+
+    // All-manual weights in Pool A (1:3 ratio => 250_000 and 750_000) and mixed in Pool B.
+    const manualPayload = makeStandardEventPayload({
+      slug: 'manual-weight-event',
+      poolAssignments: {
+        A: [
+          { ...makeSnapshot('a-1', 112, 'ST'), weightPpm: 1 },
+          { ...makeSnapshot('a-2', 110, 'LW'), weightPpm: 3 }
+        ],
+        B: [
+          { ...makeSnapshot('b-1', 108, 'CM'), weightPpm: 2_000_000 },
+          makeSnapshot('b-2', 107, 'CB')
+        ],
+        C: [
+          makeSnapshot('c-1', 104, 'GK'),
+          makeSnapshot('c-2', 103, 'RB')
+        ]
+      }
+    });
+
+    const { revision } = await createPackEventWithRevision(
+      { payload: manualPayload, userId: adminId, now: NOW },
+      { withTransaction: db.withTransaction, query: db.query }
+    );
+
+    const saved = db.getState().pack_event_revision_players.filter((p) => p.revision_id === revision.id);
+    const poolA = saved.filter((p) => p.pool === 'A');
+    const poolB = saved.filter((p) => p.pool === 'B');
+    const poolC = saved.filter((p) => p.pool === 'C');
+
+    assert.equal(poolA.find((p) => p.player_id === 'a-1').weight_ppm, 250_000);
+    assert.equal(poolA.find((p) => p.player_id === 'a-2').weight_ppm, 750_000);
+    assert.equal(poolA.reduce((sum, p) => sum + p.weight_ppm, 0), 1_000_000);
+
+    // Pool B mixes manual override (2_000_000) with ovrDecay baseline, normalized to 1_000_000.
+    assert.equal(poolB.reduce((sum, p) => sum + p.weight_ppm, 0), 1_000_000);
+    assert.ok(poolB.find((p) => p.player_id === 'b-1').weight_ppm > poolB.find((p) => p.player_id === 'b-2').weight_ppm);
+    assert.equal(poolC.reduce((sum, p) => sum + p.weight_ppm, 0), 1_000_000);
+
+    for (const badWeight of [0, -10, 1.5, 'abc']) {
+      await assert.rejects(
+        () => createPackEventWithRevision(
+          {
+            payload: makeStandardEventPayload({
+              slug: `bad-weight-${String(badWeight).replace(/[^a-z0-9]/gi, 'x')}`,
+              poolAssignments: {
+                ...makeStandardEventPayload().poolAssignments,
+                A: [
+                  { ...makeSnapshot('a-1', 112, 'ST'), weightPpm: badWeight }
+                ]
+              }
+            }),
+            userId: adminId,
+            now: NOW
+          },
+          { withTransaction: db.withTransaction, query: db.query }
+        ),
+        (err) => err instanceof PackOpenerError && err.status === 400 && err.code === 'INVALID_WEIGHT'
+      );
+    }
+  });
 });
 
 describe(
