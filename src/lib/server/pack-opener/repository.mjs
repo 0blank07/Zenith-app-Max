@@ -368,9 +368,14 @@ function formatRevisionPlayerRow(row) {
   };
 }
 
+const CURSOR_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}(?::?\d{2})?)?$/i;
+
 function encodeHistoryCursor(row) {
+  const rawCreatedAt = typeof row.cursor_created_at === 'string' && row.cursor_created_at.trim()
+    ? row.cursor_created_at.trim()
+    : (typeof row.created_at === 'string' ? row.created_at.trim() : toIsoString(row.created_at));
   return Buffer.from(
-    JSON.stringify({ createdAt: toIsoString(row.created_at), id: row.id }),
+    JSON.stringify({ createdAt: rawCreatedAt, id: row.id }),
     'utf8'
   ).toString('base64url');
 }
@@ -384,12 +389,18 @@ function decodeHistoryCursor(cursor) {
     if (!parsed || typeof parsed !== 'object') {
       throw new Error('Not an object');
     }
-    const createdAt = normalizeOptionalTimestamp(parsed.createdAt, 'cursor.createdAt');
-    const id = requireNonEmptyString(parsed.id, 'INVALID_CURSOR', 'Invalid cursor id.');
-    if (!createdAt) {
-      throw new Error('Missing createdAt');
+    const rawCreatedAt = requireNonEmptyString(
+      parsed.createdAt,
+      'INVALID_CURSOR',
+      'Invalid cursor timestamp.'
+    );
+    const isoForParse = rawCreatedAt.replace(' ', 'T').replace(/([+-]\d{2})$/, '$1:00');
+    if (!CURSOR_TIMESTAMP_RE.test(rawCreatedAt) || Number.isNaN(Date.parse(isoForParse))) {
+      throw new PackOpenerError(400, 'INVALID_CURSOR', 'Invalid cursor timestamp.');
     }
-    return { createdAt, id };
+    const id = requireNonEmptyString(parsed.id, 'INVALID_CURSOR', 'Invalid cursor id.');
+    // Preserve the exact Postgres timestamptz text so microsecond ties do not truncate to ms.
+    return { createdAt: rawCreatedAt, id };
   } catch (err) {
     if (err instanceof PackOpenerError) throw err;
     throw new PackOpenerError(400, 'INVALID_CURSOR', 'Invalid history pagination cursor.');
@@ -463,11 +474,11 @@ async function checkHistoricalDuplicate(client, userId, playerId) {
   return Boolean(result.rows[0]?.exists);
 }
 
-async function loadEventAndActiveRevision(client, eventId) {
-  const eventRes = await client.query(
-    `SELECT * FROM pack_events WHERE id = $1 LIMIT 1`,
-    [eventId]
-  );
+async function loadEventAndActiveRevision(client, eventId, { lockEventShare = false } = {}) {
+  const eventSql = lockEventShare
+    ? `SELECT * FROM pack_events WHERE id = $1 LIMIT 1 FOR SHARE`
+    : `SELECT * FROM pack_events WHERE id = $1 LIMIT 1`;
+  const eventRes = await client.query(eventSql, [eventId]);
   const event = eventRes.rows[0] || null;
   if (!event) {
     return { event: null, revision: null, revisionPlayers: [] };
@@ -1111,10 +1122,10 @@ export async function getUserPackPullHistory(userId, { limit = 50, cursor = null
     const decoded = decodeHistoryCursor(cursor);
     result = await runQuery(
       `
-        SELECT *
+        SELECT *, created_at::text AS cursor_created_at
         FROM pack_pull_history
         WHERE user_id = $1
-          AND (created_at < $2 OR (created_at = $2 AND id < $3))
+          AND (created_at < $2::timestamptz OR (created_at = $2::timestamptz AND id < $3))
         ORDER BY created_at DESC, id DESC
         LIMIT $4
       `,
@@ -1123,7 +1134,7 @@ export async function getUserPackPullHistory(userId, { limit = 50, cursor = null
   } else {
     result = await runQuery(
       `
-        SELECT *
+        SELECT *, created_at::text AS cursor_created_at
         FROM pack_pull_history
         WHERE user_id = $1
         ORDER BY created_at DESC, id DESC
@@ -1195,7 +1206,13 @@ export async function openDraftPacks(
       return idem.responseJson;
     }
 
-    const { event, revision, revisionPlayers } = await loadEventAndActiveRevision(client, safeEventId);
+    // Acquire FOR SHARE on pack_events (after wallet FOR UPDATE) so concurrent
+    // publishNewPackEventRevision (pack_events FOR UPDATE) cannot interleave pity clamps/resets.
+    const { event, revision, revisionPlayers } = await loadEventAndActiveRevision(
+      client,
+      safeEventId,
+      { lockEventShare: true }
+    );
     assertEventIsOpenable(event, nowDate);
     if (!revision || revisionPlayers.length === 0) {
       throw new PackOpenerError(409, 'EVENT_NOT_READY', 'This pack event has no published player pools.');
@@ -2287,7 +2304,7 @@ export async function importGuestCollection(
         ? String(rawItem.playerId).trim()
         : '';
       const snapshot = pid ? dbSnapshotMap.get(pid) : null;
-      if (!snapshot || remainingSlots <= 0) {
+      if (!snapshot || !(snapshot.ovr > 0) || remainingSlots <= 0) {
         skippedCount += 1;
         continue;
       }
@@ -2748,7 +2765,18 @@ export async function setPackEventPauseState(
       throw new PackOpenerError(404, 'EVENT_NOT_FOUND', 'Pack event was not found.');
     }
 
-    const nextStatus = paused ? 'paused' : 'active';
+    if (!paused && event.status !== 'paused') {
+      throw new PackOpenerError(
+        409,
+        'INVALID_STATE_TRANSITION',
+        `Cannot resume event with status '${event.status}'. Only paused events can be resumed.`
+      );
+    }
+
+    const isExpired = Boolean(
+      event.expires_at && Date.parse(toIsoString(event.expires_at)) <= nowDate.getTime()
+    );
+    const nextStatus = paused ? 'paused' : (isExpired ? 'archived' : 'active');
     const nextReason = paused && reason !== null && reason !== undefined && String(reason).trim()
       ? String(reason).trim()
       : null;

@@ -295,6 +295,7 @@ export async function loadPlayersByIds(playerIds, options = {}) {
       SELECT *
       FROM player_stats
       WHERE rank = 0
+        AND ovr > 0
         AND player_id::text = ANY($1::text[])
       ORDER BY player_id::text ASC, ovr DESC, date_added DESC NULLS LAST
     `,
@@ -304,7 +305,7 @@ export async function loadPlayersByIds(playerIds, options = {}) {
   const map = new Map();
   for (const row of result.rows || []) {
     const snapshot = buildCardSnapshot(row);
-    if (!snapshot.playerId) continue;
+    if (!snapshot.playerId || !(snapshot.ovr > 0)) continue;
     const existing = map.get(snapshot.playerId);
     if (!existing) {
       map.set(snapshot.playerId, snapshot);

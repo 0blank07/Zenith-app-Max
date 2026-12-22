@@ -1,10 +1,15 @@
-import test, { describe } from 'node:test';
+import test, { describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import pg from 'pg';
 import {
   listSourcePlayerEvents,
   loadSourceEventPlayers,
-  loadTopRankedPlayers
+  loadTopRankedPlayers,
+  loadPlayersByIds
 } from '../src/lib/server/pack-opener/source-events.mjs';
 import {
   PackOpenerError,
@@ -172,8 +177,13 @@ function createFakePlayerPool(rows) {
 
       if (normalized.includes('player_id::text = ANY($1::text[])')) {
         const ids = new Set((params[0] || []).map(String));
+        const requirePositiveOvr = normalized.includes('ovr > 0');
         const out = rows
-          .filter((r) => Number(r.rank) === 0 && ids.has(String(r.player_id)))
+          .filter((r) => (
+            Number(r.rank) === 0
+            && (!requirePositiveOvr || Number(r.ovr) > 0)
+            && ids.has(String(r.player_id))
+          ))
           .sort((a, b) => {
             const cmp = String(a.player_id).localeCompare(String(b.player_id));
             if (cmp !== 0) return cmp;
@@ -927,25 +937,41 @@ function createFakeBlogDb() {
     }
 
     if (normalized.includes('FROM pack_pull_history WHERE user_id = $1')) {
+      const toEpochMicros = (ts) => {
+        const str = String(ts).trim().replace(' ', 'T');
+        const match = str.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}(?::?\d{2})?)?$/i);
+        if (!match) return BigInt(Date.parse(str)) * 1000n;
+        const tz = match[3] || 'Z';
+        const normTz = /^[+-]\d{2}$/.test(tz) ? `${tz}:00` : tz;
+        const baseMs = Date.parse(`${match[1]}${normTz}`);
+        const frac = (match[2] || '').padEnd(6, '0').slice(0, 6);
+        return BigInt(baseMs) * 1000n + BigInt(frac);
+      };
+
       const userId = params[0];
       let rows = targetState.pack_pull_history
         .filter((h) => h.user_id === userId)
         .sort((a, b) => {
-          const dt = Date.parse(b.created_at) - Date.parse(a.created_at);
-          return dt !== 0 ? dt : b.id.localeCompare(a.id);
+          const ua = toEpochMicros(a.created_at);
+          const ub = toEpochMicros(b.created_at);
+          if (ub !== ua) return ub > ua ? 1 : -1;
+          return b.id.localeCompare(a.id);
         });
       if (params.length === 4) {
-        const cursorTime = Date.parse(params[1]);
+        const cursorMicros = toEpochMicros(params[1]);
         const cursorId = params[2];
         rows = rows.filter((h) => {
-          const t = Date.parse(h.created_at);
-          return t < cursorTime || (t === cursorTime && h.id < cursorId);
+          const hm = toEpochMicros(h.created_at);
+          return hm < cursorMicros || (hm === cursorMicros && h.id < cursorId);
         });
         rows = rows.slice(0, Number(params[3]));
       } else {
         rows = rows.slice(0, Number(params[1]));
       }
-      return { rows: deepClone(rows), rowCount: rows.length };
+      return {
+        rows: rows.map((r) => ({ ...deepClone(r), cursor_created_at: r.created_at })),
+        rowCount: rows.length
+      };
     }
 
     throw new Error(`Unhandled fake blog DB SQL: ${normalized}`);
@@ -1650,14 +1676,759 @@ describe('repository transactional behaviors (fake-client suite)', () => {
     assert.equal(page2.items.length, 4);
     assert.ok(!page2.items.some((i) => page1.items.some((p) => p.id === i.id)));
   });
+
+  test('review fixes: executeExchange happy paths (pool_b, pool_a, max_ovr) and paused target rejection', async () => {
+    const db = createFakeBlogDb();
+    const userId = randomUUID();
+    const adminId = randomUUID();
+    db.seedWallet({ user_id: userId, vouchers_remaining: 50 });
+
+    const { event } = await createPackEventWithRevision(
+      { payload: makeStandardEventPayload(), userId: adminId, now: NOW },
+      { withTransaction: db.withTransaction, query: db.query }
+    );
+
+    const poolCItems = db.seedInventory(userId, 10, 'C', 105);
+    const poolBItems = db.seedInventory(userId, 10, 'B', 115);
+    const poolAItems = db.seedInventory(userId, 2, 'A', 122);
+    const poolBForMax = db.seedInventory(userId, 5, 'B', 116);
+
+    const resB = await executeExchange(
+      {
+        userId,
+        targetEventId: event.id,
+        recipe: 'pool_b',
+        itemIds: poolCItems.map((i) => i.id),
+        idempotencyKey: 'ex-ok-b',
+        now: NOW
+      },
+      { withTransaction: db.withTransaction, randFloat: () => 0.1 }
+    );
+    assert.equal(resB.rewardItem.pool, 'B');
+    assert.equal(resB.rewardItem.sourceLabel, 'Exchange · Pool B');
+
+    const resA = await executeExchange(
+      {
+        userId,
+        targetEventId: event.id,
+        recipe: 'pool_a',
+        itemIds: poolBItems.map((i) => i.id),
+        idempotencyKey: 'ex-ok-a',
+        now: NOW
+      },
+      { withTransaction: db.withTransaction, randFloat: () => 0.1 }
+    );
+    assert.equal(resA.rewardItem.pool, 'A');
+    assert.equal(resA.rewardItem.sourceLabel, 'Exchange · Pool A');
+
+    const resMax = await executeExchange(
+      {
+        userId,
+        targetEventId: event.id,
+        recipe: 'max_ovr',
+        itemIds: [...poolAItems.map((i) => i.id), ...poolBForMax.map((i) => i.id)],
+        idempotencyKey: 'ex-ok-max',
+        now: NOW
+      },
+      { withTransaction: db.withTransaction, randFloat: () => 0.1 }
+    );
+    assert.equal(resMax.rewardItem.pool, 'MAX');
+    assert.equal(resMax.rewardItem.sourceLabel, 'Exchange · Max OVR');
+    assert.equal(resMax.rewardItem.ovr, 124);
+
+    // Pausing target must block subsequent exchanges with 409 DRAFT_PAUSED.
+    const extraC = db.seedInventory(userId, 10, 'C', 104);
+    await setPackEventPauseState(
+      { eventId: event.id, paused: true, reason: 'Hotfix', userId: adminId, now: NOW },
+      { withTransaction: db.withTransaction }
+    );
+    await assert.rejects(
+      () => executeExchange(
+        {
+          userId,
+          targetEventId: event.id,
+          recipe: 'pool_b',
+          itemIds: extraC.map((i) => i.id),
+          idempotencyKey: 'ex-paused',
+          now: NOW
+        },
+        { withTransaction: db.withTransaction, randFloat: () => 0.1 }
+      ),
+      (err) => err instanceof PackOpenerError && err.status === 409 && err.code === 'DRAFT_PAUSED'
+    );
+  });
+
+  test('review fixes: resume archives expired paused events and rejects non-paused transitions', async () => {
+    const db = createFakeBlogDb();
+    const adminId = randomUUID();
+
+    const { event: draftEvent } = await createPackEventWithRevision(
+      {
+        payload: makeStandardEventPayload({
+          slug: 'draft-only-event',
+          draftLetter: 'B',
+          status: 'draft',
+          expiresAt: '2026-12-20T00:00:00.000Z',
+          startAt: '2026-12-01T00:00:00.000Z'
+        }),
+        userId: adminId,
+        now: NOW
+      },
+      { withTransaction: db.withTransaction, query: db.query }
+    );
+
+    await assert.rejects(
+      () => setPackEventPauseState(
+        { eventId: draftEvent.id, paused: false, userId: adminId, now: NOW },
+        { withTransaction: db.withTransaction }
+      ),
+      (err) => err instanceof PackOpenerError && err.status === 409 && err.code === 'INVALID_STATE_TRANSITION'
+    );
+
+    await setPackEventPauseState(
+      { eventId: draftEvent.id, paused: true, reason: 'Check', userId: adminId, now: NOW },
+      { withTransaction: db.withTransaction }
+    );
+    const resumedExpired = await setPackEventPauseState(
+      { eventId: draftEvent.id, paused: false, userId: adminId, now: NOW },
+      { withTransaction: db.withTransaction }
+    );
+    assert.equal(resumedExpired.event.status, 'archived');
+    assert.equal(resumedExpired.event.pause_reason, null);
+    assert.equal(resumedExpired.event.paused_at, null);
+  });
+
+  test('review fixes: reset_to_new_guarantee resets pity; openDraftPacks acquires FOR SHARE on pack_events', async () => {
+    const db = createFakeBlogDb();
+    const userId = randomUUID();
+    const adminId = randomUUID();
+    db.seedWallet({ user_id: userId, vouchers_remaining: 50 });
+
+    const { event } = await createPackEventWithRevision(
+      { payload: makeStandardEventPayload({ guaranteeA: 70, guaranteeB: 10 }), userId: adminId, now: NOW },
+      { withTransaction: db.withTransaction, query: db.query }
+    );
+
+    db.getState().pack_user_pity.push({
+      user_id: userId,
+      pity_group_id: event.pity_group_id,
+      pity_a_left: 12,
+      pity_b_left: 3,
+      pulls_since_last_a: 58,
+      total_group_pulls: 58,
+      created_at: NOW.toISOString(),
+      updated_at: NOW.toISOString()
+    });
+
+    await publishNewPackEventRevision(
+      {
+        eventId: event.id,
+        payload: makeStandardEventPayload({ guaranteeA: 45, guaranteeB: 7 }),
+        pityMigrationPolicy: 'reset_to_new_guarantee',
+        userId: adminId,
+        now: NOW
+      },
+      { withTransaction: db.withTransaction }
+    );
+
+    const pity = db.getState().pack_user_pity.find(
+      (p) => p.user_id === userId && p.pity_group_id === event.pity_group_id
+    );
+    assert.equal(pity.pity_a_left, 45);
+    assert.equal(pity.pity_b_left, 7);
+    assert.equal(pity.pulls_since_last_a, 0);
+
+    await openDraftPacks(
+      { userId, eventId: event.id, count: 1, idempotencyKey: 'for-share-check', now: NOW },
+      { withTransaction: db.withTransaction, randFloat: () => 0.99 }
+    );
+
+    const walletLockIdx = db.eventsLog.findIndex(
+      (e) => e.sql.includes('FROM pack_user_wallets WHERE user_id = $1 FOR UPDATE') && e.params[0] === userId
+    );
+    const eventShareIdx = db.eventsLog.findIndex(
+      (e) => e.sql.includes('FROM pack_events WHERE id = $1 LIMIT 1 FOR SHARE') && e.params[0] === event.id
+    );
+    assert.ok(walletLockIdx >= 0 && eventShareIdx > walletLockIdx);
+  });
+
+  test('review fixes: loadPlayersByIds skips ovr<=0; importGuestCollection clamps guestPity and handles welcomeBonusClaimed:false/null', async () => {
+    const playerPool = createFakePlayerPool([
+      makePlayerRow({ player_id: 'good-1', ovr: 112 }),
+      makePlayerRow({ player_id: 'zero-ovr', ovr: 0 }),
+      makePlayerRow({ player_id: 'neg-ovr', ovr: -5 })
+    ]);
+
+    const loaded = await loadPlayersByIds(['good-1', 'zero-ovr', 'neg-ovr'], { playerPool });
+    assert.equal(loaded.has('good-1'), true);
+    assert.equal(loaded.has('zero-ovr'), false);
+    assert.equal(loaded.has('neg-ovr'), false);
+
+    const db = createFakeBlogDb();
+    const adminId = randomUUID();
+    const { event } = await createPackEventWithRevision(
+      { payload: makeStandardEventPayload({ guaranteeA: 60, guaranteeB: 8 }), userId: adminId, now: NOW },
+      { withTransaction: db.withTransaction, query: db.query }
+    );
+
+    const userA = randomUUID();
+    const importNull = await importGuestCollection(
+      {
+        userId: userA,
+        verifiedGuestReceipt: null,
+        guestItems: [
+          { playerId: 'good-1', pool: 'B' },
+          { playerId: 'zero-ovr', pool: 'A' }
+        ],
+        guestPity: {
+          [event.pity_group_id]: { pityALeft: 999, pityBLeft: 0 }
+        },
+        now: NOW
+      },
+      { withTransaction: db.withTransaction, playerPool }
+    );
+    assert.equal(importNull.wallet.vouchersRemaining, 250);
+    assert.equal(importNull.importedCount, 1);
+    assert.equal(importNull.skippedCount, 1);
+
+    const clampedPity = db.getState().pack_user_pity.find(
+      (p) => p.user_id === userA && p.pity_group_id === event.pity_group_id
+    );
+    assert.equal(clampedPity.pity_a_left, 60);
+    assert.equal(clampedPity.pity_b_left, 1);
+
+    const userB = randomUUID();
+    const importFalse = await importGuestCollection(
+      {
+        userId: userB,
+        verifiedGuestReceipt: { gid: 'g-2', welcomeBonusClaimed: false, vouchersRemaining: 0, lastGrantDateUtc: null },
+        guestItems: [],
+        guestPity: {},
+        now: NOW
+      },
+      { withTransaction: db.withTransaction, playerPool }
+    );
+    assert.equal(importFalse.wallet.vouchersRemaining, 250);
+    assert.equal(importFalse.wallet.welcomeBonusClaimed, true);
+  });
+
+  test('review fixes: tied microsecond timestamps paginate cleanly via verbatim ::timestamptz cursor', async () => {
+    const db = createFakeBlogDb();
+    const userId = randomUUID();
+    const tiedTs = '2026-12-22 12:00:00.123456+00';
+    const expectedIds = [];
+    for (let i = 1; i <= 10; i += 1) {
+      const id = `00000000-0000-4000-8000-0000000001${String(i).padStart(2, '0')}`;
+      expectedIds.push(id);
+      db.getState().pack_pull_history.push({
+        id,
+        user_id: userId,
+        event_id: null,
+        event_revision_id: null,
+        pool_revision_id: null,
+        batch_id: null,
+        slot_index: i,
+        player_id: `p-${i}`,
+        pool: 'C',
+        ovr: 110,
+        is_tradable: false,
+        trigger_reason: 'rng',
+        is_duplicate: false,
+        base_odds_ppm: 100000,
+        effective_odds_ppm: 100000,
+        acquired_via: 'draft_10x',
+        card_snapshot_json: makeSnapshot(`p-${i}`, 110, 'ST'),
+        created_at: tiedTs
+      });
+    }
+    expectedIds.sort((a, b) => b.localeCompare(a));
+
+    const collected = [];
+    let cursor = null;
+    do {
+      const page = await getUserPackPullHistory(userId, { limit: 3, cursor }, { query: db.query });
+      collected.push(...page.items.map((item) => item.id));
+      cursor = page.nextCursor;
+      if (cursor) {
+        const decoded = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+        assert.equal(decoded.createdAt, tiedTs);
+      }
+    } while (cursor);
+
+    assert.deepEqual(collected, expectedIds);
+    assert.ok(db.eventsLog.some((e) => e.sql.includes('created_at::text AS cursor_created_at')));
+    assert.ok(db.eventsLog.some((e) => e.sql.includes('$2::timestamptz')));
+  });
 });
 
 describe(
   'real Postgres integration tests (TEST_DATABASE_URL only)',
   { skip: !process.env.TEST_DATABASE_URL },
   () => {
-    test('skips when TEST_DATABASE_URL is not configured', async () => {
-      assert.ok(process.env.TEST_DATABASE_URL);
+    const schemaPath = path.resolve(
+      path.dirname(fileURLToPath(import.meta.url)),
+      '..',
+      'scripts',
+      'db',
+      '018_pack_opener_schema.sql'
+    );
+    let pool;
+    let pgQuery;
+    let withPgTransaction;
+
+    const createTestUser = async () => {
+      const id = randomUUID();
+      await pool.query(
+        `INSERT INTO users (id, email) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING`,
+        [id, `pack-test-${id}@example.test`]
+      );
+      return id;
+    };
+
+    const seedWalletDirect = async (userId, vouchersRemaining) => {
+      await pool.query(
+        `
+          INSERT INTO pack_user_wallets (
+            user_id, daily_grant, max_vouchers, welcome_bonus_claimed,
+            vouchers_remaining, last_grant_date_utc, pick_reset_date_utc,
+            top50_used_today, top100_used_today
+          )
+          VALUES ($1, 70, 650, TRUE, $2, $3, $3, 0, 0)
+          ON CONFLICT (user_id) DO UPDATE
+            SET welcome_bonus_claimed = TRUE,
+                vouchers_remaining = EXCLUDED.vouchers_remaining,
+                last_grant_date_utc = EXCLUDED.last_grant_date_utc,
+                pick_reset_date_utc = EXCLUDED.pick_reset_date_utc,
+                top50_used_today = 0,
+                top100_used_today = 0
+        `,
+        [userId, vouchersRemaining, TODAY]
+      );
+    };
+
+    const makeUniqueEventPayload = (overrides = {}) => {
+      const suffix = randomUUID().slice(0, 8);
+      return makeStandardEventPayload({
+        slug: `pg-event-${suffix}`,
+        eventSeriesKey: `pg-series-${suffix}`,
+        pityGroupId: `pg-series-${suffix}:A`,
+        ...overrides
+      });
+    };
+
+    before(async () => {
+      pool = new pg.Pool({ connectionString: process.env.TEST_DATABASE_URL, max: 6 });
+      pgQuery = (sql, params = []) => pool.query(sql, params);
+      withPgTransaction = async (callback) => {
+        const client = await pool.connect();
+        try {
+          await client.query('BEGIN');
+          const result = await callback(client);
+          await client.query('COMMIT');
+          return result;
+        } catch (err) {
+          try {
+            await client.query('ROLLBACK');
+          } catch {
+            // Preserve original failure.
+          }
+          throw err;
+        } finally {
+          client.release();
+        }
+      };
+
+      await pool.query(`CREATE EXTENSION IF NOT EXISTS pgcrypto`);
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS users (
+          id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+          email text UNIQUE
+        )
+      `);
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS player_stats (
+          id text PRIMARY KEY,
+          player_id text NOT NULL,
+          name text NOT NULL,
+          ovr integer NOT NULL,
+          position text,
+          alternate_position text,
+          event text,
+          nation_region text,
+          team text,
+          league text,
+          card_background text,
+          player_image text,
+          nation_flag text,
+          club_flag text,
+          league_image text,
+          color_rating text,
+          color_position text,
+          color_name text,
+          rank integer NOT NULL DEFAULT 0,
+          is_untradable boolean DEFAULT FALSE,
+          date_added timestamptz
+        )
+      `);
+      const ddl = await readFile(schemaPath, 'utf8');
+      await pool.query(ddl);
+    });
+
+    after(async () => {
+      if (pool) {
+        await pool.end();
+      }
+    });
+
+    test('1. concurrent openDraftPacks(10) across two Postgres connections allows exactly 1 success and 1 409', async () => {
+      const userId = await createTestUser();
+      const adminId = await createTestUser();
+      await seedWalletDirect(userId, 10);
+
+      const { event } = await createPackEventWithRevision(
+        { payload: makeUniqueEventPayload(), userId: adminId, now: NOW },
+        { withTransaction: withPgTransaction, query: pgQuery }
+      );
+
+      const results = await Promise.allSettled([
+        openDraftPacks(
+          { userId, eventId: event.id, count: 10, idempotencyKey: `pg-race-${randomUUID()}`, now: NOW },
+          { withTransaction: withPgTransaction, randFloat: () => 0.99 }
+        ),
+        openDraftPacks(
+          { userId, eventId: event.id, count: 10, idempotencyKey: `pg-race-${randomUUID()}`, now: NOW },
+          { withTransaction: withPgTransaction, randFloat: () => 0.99 }
+        )
+      ]);
+
+      assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
+      const failed = results.filter((r) => r.status === 'rejected');
+      assert.equal(failed.length, 1);
+      assert.equal(failed[0].reason.code, 'INSUFFICIENT_VOUCHERS');
+      assert.equal(failed[0].reason.status, 409);
+    });
+
+    test('2. idempotency replay returns identical response and rejects mutated payload with 409', async () => {
+      const userId = await createTestUser();
+      const adminId = await createTestUser();
+      await seedWalletDirect(userId, 50);
+
+      const { event } = await createPackEventWithRevision(
+        { payload: makeUniqueEventPayload(), userId: adminId, now: NOW },
+        { withTransaction: withPgTransaction, query: pgQuery }
+      );
+      const key = `pg-idem-${randomUUID()}`;
+
+      const first = await openDraftPacks(
+        { userId, eventId: event.id, count: 10, idempotencyKey: key, now: NOW },
+        { withTransaction: withPgTransaction, randFloat: () => 0.99 }
+      );
+      const replay = await openDraftPacks(
+        { userId, eventId: event.id, count: 10, idempotencyKey: key, now: NOW },
+        { withTransaction: withPgTransaction, randFloat: () => 0.01 }
+      );
+      assert.deepEqual(replay, first);
+
+      await assert.rejects(
+        () => openDraftPacks(
+          { userId, eventId: event.id, count: 1, idempotencyKey: key, now: NOW },
+          { withTransaction: withPgTransaction, randFloat: () => 0.99 }
+        ),
+        (err) => err instanceof PackOpenerError && err.status === 409 && err.code === 'IDEMPOTENCY_KEY_REUSED'
+      );
+    });
+
+    test('3. concurrent restore + openDraftPacks(1) at 249/250 and foreign itemId rollback', async () => {
+      const userId = await createTestUser();
+      const otherUserId = await createTestUser();
+      const adminId = await createTestUser();
+      await seedWalletDirect(userId, 20);
+      await seedWalletDirect(otherUserId, 20);
+
+      const { event } = await createPackEventWithRevision(
+        { payload: makeUniqueEventPayload(), userId: adminId, now: NOW },
+        { withTransaction: withPgTransaction, query: pgQuery }
+      );
+
+      let firstOwnId;
+      for (let i = 0; i < 249; i += 1) {
+        const res = await pool.query(
+          `INSERT INTO pack_inventory_items (user_id, source_label, player_id, pool, ovr, position, acquired_via, card_snapshot_json)
+           VALUES ($1, 'Seed', $2, 'C', 100, 'CM', 'draft_1x', $3::jsonb) RETURNING id`,
+          [userId, `pg-seed-${i}`, JSON.stringify(makeSnapshot(`pg-seed-${i}`, 100, 'CM'))]
+        );
+        if (i === 0) firstOwnId = res.rows[0].id;
+      }
+      const deletedRes = await pool.query(
+        `INSERT INTO pack_inventory_items (user_id, source_label, player_id, pool, ovr, position, acquired_via, card_snapshot_json, deleted_at)
+         VALUES ($1, 'Seed', 'pg-del', 'C', 100, 'CM', 'draft_1x', $2::jsonb, NOW()) RETURNING id`,
+        [userId, JSON.stringify(makeSnapshot('pg-del', 100, 'CM'))]
+      );
+      const foreignRes = await pool.query(
+        `INSERT INTO pack_inventory_items (user_id, source_label, player_id, pool, ovr, position, acquired_via, card_snapshot_json)
+         VALUES ($1, 'Seed', 'pg-foreign', 'C', 100, 'CM', 'draft_1x', $2::jsonb) RETURNING id`,
+        [otherUserId, JSON.stringify(makeSnapshot('pg-foreign', 100, 'CM'))]
+      );
+
+      const race = await Promise.allSettled([
+        restoreInventoryItem(
+          { userId, itemId: deletedRes.rows[0].id, now: NOW },
+          { withTransaction: withPgTransaction }
+        ),
+        openDraftPacks(
+          { userId, eventId: event.id, count: 1, idempotencyKey: `pg-cap-${randomUUID()}`, now: NOW },
+          { withTransaction: withPgTransaction, randFloat: () => 0.99 }
+        )
+      ]);
+      assert.equal(race.filter((r) => r.status === 'fulfilled').length, 1);
+      assert.equal(race.find((r) => r.status === 'rejected').reason.code, 'INVENTORY_FULL');
+
+      await assert.rejects(
+        () => softDeleteInventoryItems(
+          { userId, itemIds: [firstOwnId, foreignRes.rows[0].id], now: NOW },
+          { withTransaction: withPgTransaction }
+        ),
+        (err) => err instanceof PackOpenerError && err.status === 404 && err.code === 'ITEM_NOT_FOUND'
+      );
+
+      const nineOwnIds = (await pool.query(
+        `SELECT id FROM pack_inventory_items WHERE user_id = $1 AND deleted_at IS NULL ORDER BY created_at ASC LIMIT 9`,
+        [userId]
+      )).rows.map((r) => r.id);
+      await assert.rejects(
+        () => executeExchange(
+          {
+            userId,
+            targetEventId: event.id,
+            recipe: 'pool_b',
+            itemIds: [...nineOwnIds, foreignRes.rows[0].id],
+            idempotencyKey: `pg-ex-foreign-${randomUUID()}`,
+            now: NOW
+          },
+          { withTransaction: withPgTransaction, randFloat: () => 0.5 }
+        ),
+        (err) => err instanceof PackOpenerError && err.status === 404 && err.code === 'ITEM_NOT_FOUND'
+      );
+    });
+
+    test('4. preserve_clamped, DRAFT_PAUSED, and claimExtraTimePick while paused', async () => {
+      const userId = await createTestUser();
+      const adminId = await createTestUser();
+      await seedWalletDirect(userId, 300);
+
+      for (let i = 1; i <= 12; i += 1) {
+        const pid = `pg-et-${i}`;
+        await pool.query(
+          `INSERT INTO player_stats (id, player_id, name, ovr, position, event, card_background, player_image, rank, date_added)
+           VALUES ($1, $1, $2, $3, 'ST', 'ET', $4, $5, 0, NOW())
+           ON CONFLICT (id) DO NOTHING`,
+          [pid, `ET ${i}`, 126 - i, `https://cdn.example/bg/${pid}.png`, `https://cdn.example/p/${pid}.png`]
+        );
+      }
+      await refreshExtraTimePoolRevision(
+        { poolType: 'top50', decay: 0.5, userId: adminId, now: NOW },
+        { withTransaction: withPgTransaction, playerPool: pool }
+      );
+
+      const { event } = await createPackEventWithRevision(
+        { payload: makeUniqueEventPayload({ guaranteeA: 70, guaranteeB: 10 }), userId: adminId, now: NOW },
+        { withTransaction: withPgTransaction, query: pgQuery }
+      );
+      await pool.query(
+        `INSERT INTO pack_user_pity (user_id, pity_group_id, pity_a_left, pity_b_left, pulls_since_last_a, total_group_pulls)
+         VALUES ($1, $2, 65, 9, 5, 5)`,
+        [userId, event.pity_group_id]
+      );
+
+      await publishNewPackEventRevision(
+        {
+          eventId: event.id,
+          payload: makeUniqueEventPayload({ slug: event.slug, eventSeriesKey: event.event_series_key, pityGroupId: event.pity_group_id, guaranteeA: 50, guaranteeB: 8 }),
+          pityMigrationPolicy: 'preserve_clamped',
+          userId: adminId,
+          now: NOW
+        },
+        { withTransaction: withPgTransaction }
+      );
+      const pityRow = (await pool.query(
+        `SELECT pity_a_left, pity_b_left FROM pack_user_pity WHERE user_id = $1 AND pity_group_id = $2`,
+        [userId, event.pity_group_id]
+      )).rows[0];
+      assert.equal(pityRow.pity_a_left, 50);
+      assert.equal(pityRow.pity_b_left, 8);
+
+      const pick = await openExtraTimePick(
+        { userId, poolType: 'top50', idempotencyKey: `pg-et50-${randomUUID()}`, now: NOW },
+        { withTransaction: withPgTransaction, randFloat: () => 0.1 }
+      );
+      await setPackEventPauseState(
+        { eventId: event.id, paused: true, reason: 'Ops pause', userId: adminId, now: NOW },
+        { withTransaction: withPgTransaction }
+      );
+
+      await assert.rejects(
+        () => openDraftPacks(
+          { userId, eventId: event.id, count: 1, idempotencyKey: `pg-paused-${randomUUID()}`, now: NOW },
+          { withTransaction: withPgTransaction, randFloat: () => 0.99 }
+        ),
+        (err) => err instanceof PackOpenerError && err.status === 409 && err.code === 'DRAFT_PAUSED'
+      );
+
+      const claimed = await claimExtraTimePick(
+        { userId, pendingPickId: pick.pendingPick.id, playerId: pick.pendingPick.choices[0].playerId, idempotencyKey: `pg-claim-${randomUUID()}`, now: NOW },
+        { withTransaction: withPgTransaction }
+      );
+      assert.equal(claimed.inventoryItem.sourceLabel, 'Extra Time Top 50');
+    });
+
+    test('5-7. Extra Time daily limits, duplicate history + best_10x, and guest import anti-tamper', async () => {
+      const userId = await createTestUser();
+      const adminId = await createTestUser();
+      await seedWalletDirect(userId, 650);
+
+      await refreshExtraTimePoolRevision(
+        { poolType: 'top100', decay: 0.5, userId: adminId, now: NOW },
+        { withTransaction: withPgTransaction, playerPool: pool }
+      );
+      const p1 = await openExtraTimePick(
+        { userId, poolType: 'top100', idempotencyKey: `pg-et100a-${randomUUID()}`, now: NOW },
+        { withTransaction: withPgTransaction, randFloat: () => 0.1 }
+      );
+      await assert.rejects(
+        () => openExtraTimePick(
+          { userId, poolType: 'top100', idempotencyKey: `pg-et100dup-${randomUUID()}`, now: NOW },
+          { withTransaction: withPgTransaction, randFloat: () => 0.1 }
+        ),
+        (err) => err instanceof PackOpenerError && err.status === 409 && err.code === 'PENDING_PICK_EXISTS'
+      );
+      await claimExtraTimePick(
+        { userId, pendingPickId: p1.pendingPick.id, playerId: p1.pendingPick.choices[0].playerId, idempotencyKey: `pg-et100ac-${randomUUID()}`, now: NOW },
+        { withTransaction: withPgTransaction }
+      );
+      const p2 = await openExtraTimePick(
+        { userId, poolType: 'top100', idempotencyKey: `pg-et100b-${randomUUID()}`, now: NOW },
+        { withTransaction: withPgTransaction, randFloat: () => 0.2 }
+      );
+      await claimExtraTimePick(
+        { userId, pendingPickId: p2.pendingPick.id, playerId: p2.pendingPick.choices[0].playerId, idempotencyKey: `pg-et100bc-${randomUUID()}`, now: NOW },
+        { withTransaction: withPgTransaction }
+      );
+      await assert.rejects(
+        () => openExtraTimePick(
+          { userId, poolType: 'top100', idempotencyKey: `pg-et100c-${randomUUID()}`, now: NOW },
+          { withTransaction: withPgTransaction, randFloat: () => 0.3 }
+        ),
+        (err) => err instanceof PackOpenerError && err.status === 409 && err.code === 'DAILY_LIMIT_REACHED'
+      );
+
+      await refreshExtraTimePoolRevision(
+        { poolType: 'top50', decay: 0.5, userId: adminId, now: NOW },
+        { withTransaction: withPgTransaction, playerPool: pool }
+      );
+      const p50 = await openExtraTimePick(
+        { userId, poolType: 'top50', idempotencyKey: `pg-et50a-${randomUUID()}`, now: NOW },
+        { withTransaction: withPgTransaction, randFloat: () => 0.1 }
+      );
+      await claimExtraTimePick(
+        { userId, pendingPickId: p50.pendingPick.id, playerId: p50.pendingPick.choices[0].playerId, idempotencyKey: `pg-et50ac-${randomUUID()}`, now: NOW },
+        { withTransaction: withPgTransaction }
+      );
+      await assert.rejects(
+        () => openExtraTimePick(
+          { userId, poolType: 'top50', idempotencyKey: `pg-et50b-${randomUUID()}`, now: NOW },
+          { withTransaction: withPgTransaction, randFloat: () => 0.1 }
+        ),
+        (err) => err instanceof PackOpenerError && err.status === 409 && err.code === 'DAILY_LIMIT_REACHED'
+      );
+
+      const { event } = await createPackEventWithRevision(
+        {
+          payload: makeUniqueEventPayload({
+            poolAssignments: {
+              A: [makePlayerRow({ player_id: 'pg-only-a', ovr: 124, position: 'ST' })],
+              B: [makePlayerRow({ player_id: 'pg-only-b', ovr: 118, position: 'CM' })],
+              C: [makePlayerRow({ player_id: 'pg-only-c', ovr: 110, position: 'CB' })]
+            }
+          }),
+          userId: adminId,
+          now: NOW
+        },
+        { withTransaction: withPgTransaction, query: pgQuery }
+      );
+      const d1 = await openDraftPacks(
+        { userId, eventId: event.id, count: 1, idempotencyKey: `pg-d1-${randomUUID()}`, now: NOW },
+        { withTransaction: withPgTransaction, randFloat: () => 0.99 }
+      );
+      await softDeleteInventoryItems(
+        { userId, itemIds: [d1.inventoryItems[0].id], now: NOW },
+        { withTransaction: withPgTransaction }
+      );
+      const d2 = await openDraftPacks(
+        { userId, eventId: event.id, count: 1, idempotencyKey: `pg-d2-${randomUUID()}`, now: NOW },
+        { withTransaction: withPgTransaction, randFloat: () => 0.99 }
+      );
+      assert.equal(d2.pulls[0].isDuplicate, true);
+
+      await pool.query(
+        `UPDATE pack_user_wallets
+         SET best_10x_score = 10035001120,
+             best_10x_opening_json = '{"score":10035001120,"batchId":"pg-existing"}'::jsonb
+         WHERE user_id = $1`,
+        [userId]
+      );
+      await openDraftPacks(
+        { userId, eventId: event.id, count: 10, idempotencyKey: `pg-ten-worse-${randomUUID()}`, now: NOW },
+        { withTransaction: withPgTransaction, randFloat: () => 0.99 }
+      );
+      const afterWorse = (await pool.query(`SELECT best_10x_opening_json FROM pack_user_wallets WHERE user_id = $1`, [userId])).rows[0];
+      assert.equal(afterWorse.best_10x_opening_json.batchId, 'pg-existing');
+
+      let call = 0;
+      const tenBetter = await openDraftPacks(
+        { userId, eventId: event.id, count: 10, idempotencyKey: `pg-ten-better-${randomUUID()}`, now: new Date(NOW.getTime() + 1000) },
+        { withTransaction: withPgTransaction, randFloat: () => (++call <= 2 ? 0.001 : 0.99) }
+      );
+      const afterBetter = (await pool.query(`SELECT best_10x_opening_json FROM pack_user_wallets WHERE user_id = $1`, [userId])).rows[0];
+      assert.equal(afterBetter.best_10x_opening_json.batchId, tenBetter.batchId);
+
+      const guestUserId = await createTestUser();
+      await pool.query(
+        `INSERT INTO player_stats (id, player_id, name, ovr, position, event, card_background, player_image, rank, date_added)
+         VALUES ('pg-real', 'pg-real', 'DB Card', 115, 'LW', 'ET', 'https://cdn.example/bg/r.png', 'https://cdn.example/p/r.png', 0, NOW()),
+                ('pg-zero', 'pg-zero', 'Zero Card', 0, 'LW', 'ET', 'https://cdn.example/bg/z.png', 'https://cdn.example/p/z.png', 0, NOW())
+         ON CONFLICT (id) DO NOTHING`
+      );
+      const imported = await importGuestCollection(
+        {
+          userId: guestUserId,
+          verifiedGuestReceipt: { gid: 'pg-g1', welcomeBonusClaimed: true, vouchersRemaining: 10, lastGrantDateUtc: TODAY },
+          guestItems: [
+            { playerId: 'pg-real', pool: 'C', ovr: 999, name: 'HACKED' },
+            { playerId: 'pg-zero', pool: 'A', ovr: 999, name: 'BAD_OVR' }
+          ],
+          guestPity: {},
+          now: NOW
+        },
+        { withTransaction: withPgTransaction, playerPool: pool }
+      );
+      assert.equal(imported.wallet.vouchersRemaining, 10);
+      assert.equal(imported.importedCount, 1);
+      assert.equal(imported.skippedCount, 1);
+      assert.equal(imported.importedItems[0].ovr, 115);
+
+      await assert.rejects(
+        () => importGuestCollection(
+          {
+            userId: guestUserId,
+            verifiedGuestReceipt: { gid: 'pg-g1', welcomeBonusClaimed: true, vouchersRemaining: 10, lastGrantDateUtc: TODAY },
+            guestItems: [],
+            guestPity: {},
+            now: NOW
+          },
+          { withTransaction: withPgTransaction, playerPool: pool }
+        ),
+        (err) => err instanceof PackOpenerError && err.status === 409 && err.code === 'ALREADY_MIGRATED'
+      );
     });
   }
 );
