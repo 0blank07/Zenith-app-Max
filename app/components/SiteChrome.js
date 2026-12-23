@@ -95,6 +95,9 @@ export default function SiteChrome({ activeView = '', showSlider = false, childr
                 <Link href="/tools/watchlist" data-link="" data-nav-link="" className="tools-dropdown-item">
                   ❤️ Watchlist
                 </Link>
+                <Link href="/tools/pack-opener" data-link="" data-nav-link="" className="tools-dropdown-item">
+                  🎴 Pack Opener
+                </Link>
                 <Link href="/streaming" data-link="" data-nav-link="" className="tools-dropdown-item">
                   🎥 Streaming
                 </Link>

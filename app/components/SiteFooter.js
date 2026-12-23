@@ -52,7 +52,8 @@ const FOOTER_COLUMNS = Object.freeze([
     links: [
       { label: 'Squad Builder', href: '/tools/squad-builder' },
       { label: 'Compare Players', href: '/tools/player-compare' },
-      { label: 'Watchlist', href: '/tools/watchlist' }
+      { label: 'Watchlist', href: '/tools/watchlist' },
+      { label: 'Pack Opener', href: '/tools/pack-opener' }
     ]
   },
   {

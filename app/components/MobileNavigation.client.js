@@ -41,6 +41,19 @@ const MOBILE_TOOL_ITEMS = [
     )
   },
   {
+    key: 'packopener',
+    label: 'Pack Opener',
+    href: '/tools/pack-opener',
+    icon: (
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <rect x="4" y="3" width="16" height="18" rx="2" />
+        <path d="M8 7h8" />
+        <path d="M8 11h8" />
+        <path d="M8 15h5" />
+      </svg>
+    )
+  },
+  {
     key: 'blogs',
     label: 'Blogs',
     href: '/blogs',
@@ -90,6 +103,7 @@ const MOBILE_PREFETCH_ROUTES = Object.freeze([
   '/tools/squad-builder',
   '/tools/player-compare',
   '/tools/watchlist',
+  '/tools/pack-opener',
   '/blogs',
   '/streaming',
   '/partners'

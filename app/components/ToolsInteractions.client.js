@@ -3002,6 +3002,20 @@ export default function ToolsInteractions({ players = [], initialTool = '', filt
               <h3>Watchlist</h3>
               <p>Track saved players with live filters and updates</p>
             </button>
+
+            <button className="tool-card" onClick={() => router.push('/tools/pack-opener')} type="button">
+              <div className="tool-card-icon">
+                <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <rect x="4" y="3" width="16" height="18" rx="2" />
+                  <path d="M8 7h8" />
+                  <path d="M8 11h8" />
+                  <path d="M8 15h5" />
+                </svg>
+              </div>
+              <h3>Pack Opener</h3>
+              <p>Open drafts, Extra Time picks, and build your collection</p>
+              <span className="tool-badge pro">New</span>
+            </button>
           </div>
         </div>
       </div>
