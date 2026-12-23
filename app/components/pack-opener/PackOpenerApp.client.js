@@ -7,6 +7,8 @@ import {
 } from '../../../src/lib/pack-opener/constants.mjs';
 import { AuthContext } from '../auth/AuthContext.client';
 import {
+  createIdempotencyKey,
+  fetchExtraTimePools,
   fetchPackEventBySlug,
   fetchPackEvents,
   fetchPackOpenerState,
@@ -14,6 +16,7 @@ import {
 } from './api-client';
 import { createPackAudioManager } from './audio';
 import DraftsTab from './DraftsTab.client';
+import ExtraTimeTab from './ExtraTimeTab.client';
 import {
   guestOpenDraftPacks,
   loadGuestState,
@@ -21,6 +24,7 @@ import {
 } from './guest-store';
 import { CollectionIcon } from './PackCardArt';
 import PackOpenerHud from './PackOpenerHud.client';
+import PackRevealModal from './PackRevealModal.client';
 import styles from './PackOpener.module.css';
 
 const ANIMATIONS_STORAGE_KEY = 'zenith_pack_opener_animations';
@@ -84,7 +88,8 @@ export default function PackOpenerApp({
   initialExtraTimePools = [],
   initialServerNowUtc = null,
   initialNextGrantAtUtc = null,
-  hasH1Override = false
+  hasH1Override = false,
+  renderCardActions = null
 }) {
   const { authenticated, loading: authLoading } = useContext(AuthContext);
 
@@ -133,7 +138,16 @@ export default function PackOpenerApp({
   const [openError, setOpenError] = useState('');
   const [lastOpenResult, setLastOpenResult] = useState(null);
 
+  const [extraTimePools, setExtraTimePools] = useState(() => (
+    Array.isArray(initialExtraTimePools) ? initialExtraTimePools : []
+  ));
+  const [extraTimeLoading, setExtraTimeLoading] = useState(false);
+  const [extraTimeError, setExtraTimeError] = useState('');
+  const [extraTimeRetryTick, setExtraTimeRetryTick] = useState(0);
+
   const audioRef = useRef(null);
+  const isOpeningRef = useRef(false);
+  const openIdemKeyRef = useRef({ signature: '', key: null });
   const detailCacheRef = useRef(detailCache);
   detailCacheRef.current = detailCache;
 
@@ -310,6 +324,29 @@ export default function PackOpenerApp({
     return () => controller.abort();
   }, [applyServerClock, initialEventsByView]);
 
+  // Client fallback refresh for Extra Time pools when SSR returned empty.
+  useEffect(() => {
+    const hasInitialPools = Array.isArray(initialExtraTimePools) && initialExtraTimePools.length > 0;
+    if (hasInitialPools && extraTimeRetryTick === 0) return undefined;
+
+    const controller = new AbortController();
+    setExtraTimeLoading(true);
+    setExtraTimeError('');
+
+    fetchExtraTimePools({ signal: controller.signal }).then((res) => {
+      if (controller.signal.aborted) return;
+      setExtraTimeLoading(false);
+      if (res.ok && res.data) {
+        setExtraTimePools(Array.isArray(res.data.pools) ? res.data.pools : []);
+        applyServerClock(res.data);
+      } else {
+        setExtraTimeError(res.error || 'Failed to load Extra Time pools.');
+      }
+    });
+
+    return () => controller.abort();
+  }, [applyServerClock, extraTimeRetryTick, initialExtraTimePools]);
+
   // Fetch event detail when selectedSlug changes and isn't already cached.
   useEffect(() => {
     if (!selectedSlug) return undefined;
@@ -380,13 +417,36 @@ export default function PackOpenerApp({
   }, []);
 
   const handleOpenPacks = useCallback(async (event, count) => {
-    if (!event || isOpening || authLoading) return;
+    if (!event || isOpeningRef.current || authLoading) return;
+    isOpeningRef.current = true;
     setIsOpening(true);
     setOpenError('');
 
+    const requestSignature = `${event.id}:${count}`;
+
     try {
+      audioRef.current?.unlock();
       if (authenticated) {
-        const res = await openDraftPacksRequest({ eventId: event.id, count });
+        if (openIdemKeyRef.current.signature !== requestSignature || !openIdemKeyRef.current.key) {
+          openIdemKeyRef.current = {
+            signature: requestSignature,
+            key: createIdempotencyKey()
+          };
+        }
+        const res = await openDraftPacksRequest({
+          eventId: event.id,
+          count,
+          idempotencyKey: openIdemKeyRef.current.key
+        });
+        const retryable = !res.ok && (
+          res.code === 'NETWORK_ERROR'
+          || res.code === 'ABORTED'
+          || res.status === 0
+          || Number(res.status) >= 500
+        );
+        if (res.ok || !retryable) {
+          openIdemKeyRef.current = { signature: '', key: null };
+        }
         if (!res.ok) {
           setOpenError(res.error || 'Unable to open packs right now.');
           return;
@@ -403,6 +463,7 @@ export default function PackOpenerApp({
         if (Number.isFinite(Number(data?.activeInventoryCount))) {
           setActiveInventoryCount(Number(data.activeInventoryCount));
         }
+        applyServerClock(data);
         setLastOpenResult(data);
         if (hapticsEnabled && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
           navigator.vibrate(data?.pulls?.some((p) => p.pool === 'A') ? [30, 40, 30] : 18);
@@ -431,6 +492,7 @@ export default function PackOpenerApp({
         if (Number.isFinite(Number(data?.activeInventoryCount))) {
           setActiveInventoryCount(Number(data.activeInventoryCount));
         }
+        applyServerClock(data);
         setLastOpenResult(data);
         if (hapticsEnabled && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
           navigator.vibrate(data?.pulls?.some((p) => p.pool === 'A') ? [30, 40, 30] : 18);
@@ -440,9 +502,57 @@ export default function PackOpenerApp({
         });
       }
     } finally {
+      isOpeningRef.current = false;
       setIsOpening(false);
     }
-  }, [authLoading, authenticated, hapticsEnabled, isOpening]);
+  }, [applyServerClock, authLoading, authenticated, hapticsEnabled]);
+
+  const handleExtraTimeOpenSuccess = useCallback((data) => {
+    if (!data || typeof data !== 'object') return;
+    if (data.wallet) setWallet(data.wallet);
+    if (data.stats) setStats(data.stats);
+    if (data.pendingPick?.id) {
+      setPendingPicks((prev) => {
+        if (prev.some((p) => String(p.id) === String(data.pendingPick.id))) {
+          return prev;
+        }
+        return [...prev, data.pendingPick];
+      });
+    }
+    applyServerClock(data);
+    if (!authenticated) {
+      syncGuestReceiptWithServer({
+        vouchersRemaining: data?.wallet?.vouchersRemaining
+      });
+    }
+  }, [applyServerClock, authenticated]);
+
+  const handleExtraTimeClaimSuccess = useCallback((data) => {
+    if (!data || typeof data !== 'object') return;
+    if (data.wallet) setWallet(data.wallet);
+    if (data.stats) setStats(data.stats);
+    const claimedId = data.claimedPickId || data.claimedPick?.id;
+    if (claimedId) {
+      setPendingPicks((prev) => prev.filter((p) => String(p.id) !== String(claimedId)));
+    }
+    if (data.inventoryItem?.id) {
+      setInventory((prev) => {
+        if (prev.some((item) => String(item.id) === String(data.inventoryItem.id))) {
+          return prev;
+        }
+        return [data.inventoryItem, ...prev];
+      });
+    }
+    if (Number.isFinite(Number(data.activeInventoryCount))) {
+      setActiveInventoryCount(Number(data.activeInventoryCount));
+    }
+    applyServerClock(data);
+    if (!authenticated) {
+      syncGuestReceiptWithServer({
+        vouchersRemaining: data?.wallet?.vouchersRemaining
+      });
+    }
+  }, [applyServerClock, authenticated]);
 
   const handleMainTabKeyDown = (event, currentIndex) => {
     let nextIdx = -1;
@@ -535,35 +645,27 @@ export default function PackOpenerApp({
         })}
       </div>
 
-      {/* Temporary reveal summary banner until Task 10 plugs in PackRevealModal */}
-      {lastOpenResult?.pulls?.length > 0 ? (
-        <section className={styles.openResultBanner} aria-live="polite" aria-label="Latest pack opening summary">
-          <div className={styles.openResultHeader}>
-            <h2 className={styles.openResultTitle}>
-              Opened {lastOpenResult.count}× {lastOpenResult.event?.name || 'Draft'}
-            </h2>
-            <button
-              type="button"
-              className={styles.dismissBtn}
-              onClick={() => setLastOpenResult(null)}
-            >
-              Dismiss
-            </button>
-          </div>
-          <div className={styles.openResultGrid}>
-            {lastOpenResult.pulls.map((pull, idx) => (
-              <div key={pull.inventoryItemId || `${pull.playerId}-${idx}`} className={styles.openResultChip}>
-                <span className={styles.openResultChipName}>
-                  {pull.cardSnapshot?.name || pull.playerId}
-                </span>
-                <span className={styles.openResultChipMeta}>
-                  {pull.ovr} · {pull.pool}
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
-      ) : null}
+      {/* Tiered pack reveal modal */}
+      <PackRevealModal
+        open={Boolean(lastOpenResult?.pulls?.length)}
+        revealKey={
+          lastOpenResult
+            ? `${lastOpenResult.batchId || 'draft'}-${lastOpenResult.pulls?.length || 0}-${lastOpenResult.pulls?.[0]?.inventoryItemId || ''}`
+            : ''
+        }
+        mode="draft"
+        title={lastOpenResult?.event?.name || 'Draft Pack'}
+        subtitle={lastOpenResult ? `${lastOpenResult.count}× Draft Opening` : ''}
+        pulls={lastOpenResult?.pulls || []}
+        soundMuted={soundMuted}
+        animationsEnabled={animationsEnabled}
+        audioManager={audioRef.current}
+        onToggleSound={handleToggleSound}
+        onToggleAnimations={handleToggleAnimations}
+        renderCardActions={renderCardActions}
+        onClose={() => setLastOpenResult(null)}
+        onMenuClick={playMenuClick}
+      />
 
       {/* Drafts tab */}
       <div
@@ -596,39 +698,36 @@ export default function PackOpenerApp({
         />
       </div>
 
-      {/* Extra Time slot (Task 10 plugs in ExtraTimeTab) */}
+      {/* Extra Time tab */}
       <div
         role="tabpanel"
         aria-labelledby="pack-tab-extra-time"
         hidden={activeTab !== 'extra-time'}
         className={styles.tabPanel}
       >
-        <section className={styles.placeholderPanel}>
-          <h2 className={styles.placeholderTitle}>Extra Time Player Picks</h2>
-          <p className={styles.placeholderText}>
-            Daily Top 50 (240 vouchers · 1/day) and Top 100 (120 vouchers · 2/day) player picks are ready in the backend. Full pick-reveal UI connects here next.
-          </p>
-          <div className={styles.statSummaryGrid}>
-            <div className={styles.stageStatBox}>
-              <span className={styles.stageStatLabel}>Active Pools</span>
-              <span className={styles.stageStatValue}>{initialExtraTimePools.length}</span>
-              <span className={styles.stageStatSub}>Top 50 &amp; Top 100</span>
-            </div>
-            <div className={styles.stageStatBox}>
-              <span className={styles.stageStatLabel}>Pending Picks</span>
-              <span className={styles.stageStatValue}>{pendingPicks.length}</span>
-              <span className={styles.stageStatSub}>Unclaimed choices</span>
-            </div>
-            <div className={styles.stageStatBox}>
-              <span className={styles.stageStatLabel}>Top 50 Used Today</span>
-              <span className={styles.stageStatValue}>{wallet?.top50UsedToday ?? 0}/1</span>
-            </div>
-            <div className={styles.stageStatBox}>
-              <span className={styles.stageStatLabel}>Top 100 Used Today</span>
-              <span className={styles.stageStatValue}>{wallet?.top100UsedToday ?? 0}/2</span>
-            </div>
-          </div>
-        </section>
+        <ExtraTimeTab
+          pools={extraTimePools}
+          wallet={wallet}
+          pendingPicks={pendingPicks}
+          activeInventoryCount={activeInventoryCount}
+          maxInventoryItems={maxInventoryItems}
+          authenticated={authenticated}
+          authLoading={authLoading}
+          soundMuted={soundMuted}
+          animationsEnabled={animationsEnabled}
+          hapticsEnabled={hapticsEnabled}
+          audioManager={audioRef.current}
+          onToggleSound={handleToggleSound}
+          onToggleAnimations={handleToggleAnimations}
+          onOpenSuccess={handleExtraTimeOpenSuccess}
+          onClaimSuccess={handleExtraTimeClaimSuccess}
+          onMenuClick={playMenuClick}
+          renderCardActions={renderCardActions}
+          exchangeSlot={null}
+          poolsLoading={extraTimeLoading}
+          poolsError={extraTimeError}
+          onRetryPools={() => setExtraTimeRetryTick((n) => n + 1)}
+        />
       </div>
 
       {/* My Collection slot (Task 11 plugs in CollectionTab + ExchangePanel + GuestImportBanner) */}
