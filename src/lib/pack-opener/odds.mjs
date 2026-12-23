@@ -41,6 +41,25 @@ function roundLargestRemainder(rawShares, totalTarget, compareTie) {
   return rounded;
 }
 
+function enforcePositiveWeightsPpm(weightsPpm) {
+  // Preserve the schema invariant weight_ppm > 0 on extreme OVR spreads and manual ratios.
+  if (weightsPpm.length <= PPM_SCALE) {
+    for (let i = 0; i < weightsPpm.length; i += 1) {
+      if (weightsPpm[i] > 0) continue;
+      let donorIdx = -1;
+      for (let j = 0; j < weightsPpm.length; j += 1) {
+        if (weightsPpm[j] > 1 && (donorIdx === -1 || weightsPpm[j] > weightsPpm[donorIdx])) {
+          donorIdx = j;
+        }
+      }
+      if (donorIdx === -1) break;
+      weightsPpm[donorIdx] -= 1;
+      weightsPpm[i] = 1;
+    }
+  }
+  return weightsPpm;
+}
+
 function validateGuarantee(value, name) {
   if (!Number.isSafeInteger(value) || value < 1) {
     throw new RangeError(`${name} must be a positive integer`);
@@ -79,38 +98,70 @@ export function computeOvrWeightsPpm(cards, decay) {
   });
 
   const rawWeights = normalized.map((card) => decay ** (card.ovr - minOvr));
-  const weightsPpm = roundLargestRemainder(rawWeights, PPM_SCALE, (leftIdx, rightIdx) => {
-    // Prefer lower OVR on exact fractional ties so monotonicity stays intact.
-    if (normalized[leftIdx].ovr !== normalized[rightIdx].ovr) {
-      return normalized[leftIdx].ovr - normalized[rightIdx].ovr;
-    }
-    const leftId = String(normalized[leftIdx].playerId);
-    const rightId = String(normalized[rightIdx].playerId);
-    if (leftId !== rightId) return leftId.localeCompare(rightId);
-    return leftIdx - rightIdx;
-  });
-
-  // Preserve the schema invariant weight_ppm > 0 on extreme OVR spreads.
-  if (normalized.length <= PPM_SCALE) {
-    for (let i = 0; i < weightsPpm.length; i += 1) {
-      if (weightsPpm[i] > 0) continue;
-      let donorIdx = -1;
-      for (let j = 0; j < weightsPpm.length; j += 1) {
-        if (weightsPpm[j] > 1 && (donorIdx === -1 || weightsPpm[j] > weightsPpm[donorIdx])) {
-          donorIdx = j;
-        }
+  const weightsPpm = enforcePositiveWeightsPpm(
+    roundLargestRemainder(rawWeights, PPM_SCALE, (leftIdx, rightIdx) => {
+      // Prefer lower OVR on exact fractional ties so monotonicity stays intact.
+      if (normalized[leftIdx].ovr !== normalized[rightIdx].ovr) {
+        return normalized[leftIdx].ovr - normalized[rightIdx].ovr;
       }
-      if (donorIdx === -1) break;
-      weightsPpm[donorIdx] -= 1;
-      weightsPpm[i] = 1;
-    }
-  }
+      const leftId = String(normalized[leftIdx].playerId);
+      const rightId = String(normalized[rightIdx].playerId);
+      if (leftId !== rightId) return leftId.localeCompare(rightId);
+      return leftIdx - rightIdx;
+    })
+  );
 
   return normalized.map((card, index) => ({
     playerId: card.playerId,
     ovr: card.ovr,
     weightPpm: weightsPpm[index]
   }));
+}
+
+export function normalizeRelativeWeightsToPpm(rawEntries) {
+  if (!Array.isArray(rawEntries) || rawEntries.length === 0) {
+    throw new TypeError('rawEntries must be a non-empty array');
+  }
+
+  let totalRaw = 0;
+  let allExactPositiveInts = true;
+  const rawWeights = new Array(rawEntries.length);
+
+  for (let i = 0; i < rawEntries.length; i += 1) {
+    const entry = rawEntries[i];
+    const rawWeight = Number(entry?.rawWeight);
+    if (!Number.isFinite(rawWeight) || rawWeight <= 0) {
+      throw new RangeError(`rawEntries[${i}].rawWeight must be a positive finite number`);
+    }
+    rawWeights[i] = rawWeight;
+    totalRaw += rawWeight;
+    if (!Number.isSafeInteger(rawWeight) || rawWeight < 1) {
+      allExactPositiveInts = false;
+    }
+  }
+
+  if (!(totalRaw > 0) || !Number.isFinite(totalRaw)) {
+    throw new RangeError('Pool weights must have a positive finite sum.');
+  }
+
+  // Short-circuit already-normalized integer vectors so edit-mode round-trips avoid float drift.
+  if (allExactPositiveInts && totalRaw === PPM_SCALE) {
+    return rawWeights;
+  }
+
+  const weightsPpm = roundLargestRemainder(rawWeights, PPM_SCALE, (leftIdx, rightIdx) => {
+    const leftOvr = Number(rawEntries[leftIdx]?.ovr);
+    const rightOvr = Number(rawEntries[rightIdx]?.ovr);
+    if (Number.isFinite(leftOvr) && Number.isFinite(rightOvr) && leftOvr !== rightOvr) {
+      return leftOvr - rightOvr;
+    }
+    const leftId = String(rawEntries[leftIdx]?.playerId ?? '');
+    const rightId = String(rawEntries[rightIdx]?.playerId ?? '');
+    if (leftId !== rightId) return leftId.localeCompare(rightId);
+    return leftIdx - rightIdx;
+  });
+
+  return enforcePositiveWeightsPpm(weightsPpm);
 }
 
 export function solveEffectivePoolRates({ probAPpm, probBPpm, guaranteeA, guaranteeB }) {

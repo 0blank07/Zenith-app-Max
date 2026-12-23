@@ -10,6 +10,7 @@ import {
 } from '../../pack-opener/constants.mjs';
 import {
   computeOvrWeightsPpm,
+  normalizeRelativeWeightsToPpm,
   solveEffectivePoolRates,
   computePoolOddsBreakdown
 } from '../../pack-opener/odds.mjs';
@@ -591,64 +592,6 @@ function updateLuckSnapshotCandidates(wallet, snapshot, ovr, baseOddsPpm) {
   return { bestOvr, bestOvrSnapshot, rarestBaseOddsPpm, rarestPullSnapshot };
 }
 
-function normalizeRelativeWeightsToPpm(rawEntries) {
-  const count = rawEntries.length;
-  const totalRaw = rawEntries.reduce((sum, item) => sum + item.rawWeight, 0);
-  if (!(totalRaw > 0) || !Number.isFinite(totalRaw)) {
-    throw new PackOpenerError(400, 'INVALID_WEIGHT', 'Pool weights must have a positive sum.');
-  }
-
-  const rounded = new Array(count);
-  const remainders = new Array(count);
-  let floorSum = 0;
-
-  for (let i = 0; i < count; i += 1) {
-    const exact = (rawEntries[i].rawWeight / totalRaw) * PPM_SCALE;
-    const floored = Math.floor(exact);
-    rounded[i] = floored;
-    floorSum += floored;
-    remainders[i] = { index: i, remainder: exact - floored };
-  }
-
-  const leftover = PPM_SCALE - floorSum;
-  remainders.sort((left, right) => {
-    if (right.remainder !== left.remainder) {
-      return right.remainder - left.remainder;
-    }
-    const leftEntry = rawEntries[left.index];
-    const rightEntry = rawEntries[right.index];
-    if (leftEntry.ovr !== rightEntry.ovr) {
-      return leftEntry.ovr - rightEntry.ovr;
-    }
-    const leftId = String(leftEntry.playerId);
-    const rightId = String(rightEntry.playerId);
-    if (leftId !== rightId) return leftId.localeCompare(rightId);
-    return left.index - right.index;
-  });
-
-  for (let i = 0; i < leftover; i += 1) {
-    rounded[remainders[i].index] += 1;
-  }
-
-  // Preserve the schema invariant weight_ppm > 0 on extreme manual ratios.
-  if (count <= PPM_SCALE) {
-    for (let i = 0; i < rounded.length; i += 1) {
-      if (rounded[i] > 0) continue;
-      let donorIdx = -1;
-      for (let j = 0; j < rounded.length; j += 1) {
-        if (rounded[j] > 1 && (donorIdx === -1 || rounded[j] > rounded[donorIdx])) {
-          donorIdx = j;
-        }
-      }
-      if (donorIdx === -1) break;
-      rounded[donorIdx] -= 1;
-      rounded[i] = 1;
-    }
-  }
-
-  return rounded;
-}
-
 function parseOptionalManualWeightPpm(entry, pool) {
   const raw = entry?.weightPpm ?? entry?.weight_ppm;
   if (raw === undefined || raw === null || raw === '') {
@@ -782,15 +725,22 @@ function validateAndPrepareRevisionPayload(payload = {}) {
 
     let resolvedWeights = null;
     if (hasManualOverride) {
-      resolvedWeights = normalizeRelativeWeightsToPpm(
-        snapshots.map((item) => ({
-          playerId: item.snapshot.playerId,
-          ovr: item.snapshot.ovr,
-          rawWeight: item.manualWeightPpm !== null
-            ? item.manualWeightPpm
-            : weightById.get(item.snapshot.playerId)
-        }))
-      );
+      try {
+        resolvedWeights = normalizeRelativeWeightsToPpm(
+          snapshots.map((item) => ({
+            playerId: item.snapshot.playerId,
+            ovr: item.snapshot.ovr,
+            rawWeight: item.manualWeightPpm !== null
+              ? item.manualWeightPpm
+              : weightById.get(item.snapshot.playerId)
+          }))
+        );
+      } catch (err) {
+        if (err instanceof RangeError || err instanceof TypeError) {
+          throw new PackOpenerError(400, 'INVALID_WEIGHT', err.message);
+        }
+        throw err;
+      }
     }
 
     for (let i = 0; i < snapshots.length; i += 1) {

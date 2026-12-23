@@ -12,6 +12,7 @@ import {
 } from '../../../../src/lib/pack-opener/constants.mjs';
 import {
   computeOvrWeightsPpm,
+  normalizeRelativeWeightsToPpm,
   computePoolOddsBreakdown
 } from '../../../../src/lib/pack-opener/odds.mjs';
 import styles from './PackOpenerAdmin.module.css';
@@ -228,7 +229,13 @@ function applyAutoBucket(rows, poolAMinOvr, poolBMinOvr) {
   }));
 }
 
-function buildRowFromPlayer(player, { rowId, pool = 'C', isMaxOvr = false, earlierDrafts = [] } = {}) {
+function buildRowFromPlayer(player, {
+  rowId,
+  pool = 'C',
+  isMaxOvr = false,
+  manualWeight = '',
+  earlierDrafts = []
+} = {}) {
   const snapshot = player?.cardSnapshot && typeof player.cardSnapshot === 'object'
     ? player.cardSnapshot
     : player;
@@ -262,7 +269,7 @@ function buildRowFromPlayer(player, { rowId, pool = 'C', isMaxOvr = false, earli
     missingArtwork,
     pool,
     isMaxOvr: Boolean(isMaxOvr),
-    manualWeight: '',
+    manualWeight: String(manualWeight ?? ''),
     earlierDrafts: Array.isArray(earlierDrafts) ? earlierDrafts : (Array.isArray(player?.earlierDrafts) ? player.earlierDrafts : [])
   };
 }
@@ -285,12 +292,47 @@ export default function CreateEventWizard({
 
   const initialRows = useMemo(() => {
     if (!isEdit || !Array.isArray(initialData?.players)) return [];
-    return initialData.players.map((p, idx) => buildRowFromPlayer(p, {
-      rowId: p.id || `init-${p.playerId}-${idx}`,
-      pool: POOLS.includes(p.pool) ? p.pool : 'C',
-      isMaxOvr: Boolean(p.isMaxOvr)
+    const items = initialData.players.map((p, idx) => ({
+      row: buildRowFromPlayer(p, {
+        rowId: p.id || `init-${p.playerId}-${idx}`,
+        pool: POOLS.includes(p.pool) ? p.pool : 'C',
+        isMaxOvr: Boolean(p.isMaxOvr)
+      }),
+      savedWeightPpm: Number(p.weightPpm)
     }));
-  }, [isEdit, initialData]);
+
+    const decayByPool = {
+      A: Number(initialRev?.ovrDecayA ?? 0.5),
+      B: Number(initialRev?.ovrDecayB ?? 0.5),
+      C: Number(initialRev?.ovrDecayC ?? 0.5)
+    };
+
+    for (const pool of POOLS) {
+      const decay = decayByPool[pool];
+      if (!Number.isFinite(decay) || decay <= 0 || decay > 1) continue;
+      const poolItems = items.filter((item) => item.row.pool === pool);
+      if (poolItems.length === 0) continue;
+
+      const baseline = computeOvrWeightsPpm(
+        poolItems.map((item) => ({ playerId: item.row.playerId, ovr: Number(item.row.ovr) || 1 })),
+        decay
+      );
+      const differsFromBaseline = poolItems.some((item, idx) => (
+        Number.isSafeInteger(item.savedWeightPpm)
+        && item.savedWeightPpm >= 1
+        && item.savedWeightPpm !== baseline[idx].weightPpm
+      ));
+      if (!differsFromBaseline) continue;
+
+      for (const item of poolItems) {
+        if (Number.isSafeInteger(item.savedWeightPpm) && item.savedWeightPpm >= 1) {
+          item.row.manualWeight = String(item.savedWeightPpm);
+        }
+      }
+    }
+
+    return items.map((item) => item.row);
+  }, [isEdit, initialData, initialRev]);
 
   const initialCutoffs = useMemo(() => suggestCutoffs(initialRows), [initialRows]);
 
@@ -444,20 +486,29 @@ export default function CreateEventWizard({
   }) => {
     const trimmedEvent = String(eventName || '').trim();
     if (!trimmedEvent) return;
+    const trimmedSeries = String(seriesKeyValue || '').trim();
+    const trimmedDraft = String(draftLetterValue || '').trim();
+    const previousChecked = lastCheckedRef.current;
 
     if (playersAbortRef.current) playersAbortRef.current.abort();
     const controller = new AbortController();
     playersAbortRef.current = controller;
+    // Record the active request key before awaiting so the auto-recheck effect never aborts an in-flight load.
+    lastCheckedRef.current = {
+      eventName: trimmedEvent,
+      seriesKey: trimmedSeries,
+      draftLetter: trimmedDraft
+    };
     setPlayersLoading(true);
     setSourceError('');
 
     try {
       const params = new URLSearchParams({ event: trimmedEvent });
-      if (seriesKeyValue && String(seriesKeyValue).trim()) {
-        params.set('eventSeriesKey', String(seriesKeyValue).trim());
+      if (trimmedSeries) {
+        params.set('eventSeriesKey', trimmedSeries);
       }
-      if (draftLetterValue && String(draftLetterValue).trim()) {
-        params.set('draftLetter', String(draftLetterValue).trim());
+      if (trimmedDraft) {
+        params.set('draftLetter', trimmedDraft);
       }
 
       const res = await fetch(`/api/admin/pack-opener/source-events/players?${params.toString()}`, {
@@ -466,19 +517,19 @@ export default function CreateEventWizard({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setSourceError(data?.error || 'Failed to load players for selected event.');
+        if (playersAbortRef.current === controller) {
+          lastCheckedRef.current = previousChecked;
+          setSourceError(data?.error || 'Failed to load players for selected event.');
+        }
         return;
       }
+
+      if (playersAbortRef.current !== controller) return;
 
       const loadedPlayers = Array.isArray(data?.players) ? data.players : [];
       const excluded = Array.isArray(data?.excludedEarlierCards) ? data.excludedEarlierCards : [];
       const map = data?.earlierDraftMap && typeof data.earlierDraftMap === 'object' ? data.earlierDraftMap : {};
 
-      lastCheckedRef.current = {
-        eventName: trimmedEvent,
-        seriesKey: String(seriesKeyValue || '').trim(),
-        draftLetter: String(draftLetterValue || '').trim()
-      };
       setEarlierDraftMap(map);
 
       if (replaceRows) {
@@ -514,7 +565,8 @@ export default function CreateEventWizard({
         })));
       }
     } catch (err) {
-      if (err?.name !== 'AbortError') {
+      if (err?.name !== 'AbortError' && playersAbortRef.current === controller) {
+        lastCheckedRef.current = previousChecked;
         setSourceError('Network error while loading players.');
       }
     } finally {
@@ -526,19 +578,21 @@ export default function CreateEventWizard({
 
   useEffect(() => {
     if (isEdit || !selectedSourceEvent) return undefined;
+    const trimmedEvent = String(selectedSourceEvent).trim();
     const effectiveSeries = (eventSeriesKey || slug).trim();
+    const trimmedDraft = String(draftLetter || '').trim();
     if (
-      lastCheckedRef.current.eventName === selectedSourceEvent
+      lastCheckedRef.current.eventName === trimmedEvent
       && lastCheckedRef.current.seriesKey === effectiveSeries
-      && lastCheckedRef.current.draftLetter === draftLetter
+      && lastCheckedRef.current.draftLetter === trimmedDraft
     ) {
       return undefined;
     }
     const timer = setTimeout(() => {
       loadPlayersForEvent({
-        eventName: selectedSourceEvent,
+        eventName: trimmedEvent,
         seriesKeyValue: effectiveSeries,
-        draftLetterValue: draftLetter,
+        draftLetterValue: trimmedDraft,
         replaceRows: false
       });
     }, 350);
@@ -648,6 +702,14 @@ export default function CreateEventWizard({
 
   const handleRowManualWeightChange = (rowId, value) => {
     setRows((prev) => prev.map((r) => (r.rowId === rowId ? { ...r, manualWeight: value } : r)));
+  };
+
+  const handleClearPoolManualWeights = (targetPool) => {
+    setRows((prev) => prev.map((r) => (
+      r.pool === targetPool && String(r.manualWeight ?? '').trim() !== ''
+        ? { ...r, manualWeight: '' }
+        : r
+    )));
   };
 
   const handleIncludeExcludedEarlier = (card) => {
@@ -866,17 +928,31 @@ export default function CreateEventWizard({
         continue;
       }
       const computed = computeOvrWeightsPpm(
-        list.map((r, i) => ({ playerId: `${r.rowId}::${i}`, ovr: Number(r.ovr) || 1 })),
+        list.map((r) => ({ playerId: r.playerId, ovr: Number(r.ovr) || 1 })),
         decayMap[pool]
       );
+      const parsedManual = list.map((r) => {
+        const manualRaw = String(r.manualWeight ?? '').trim();
+        if (!POSITIVE_INT_RE.test(manualRaw)) return null;
+        const parsed = Number(manualRaw);
+        return Number.isSafeInteger(parsed) && parsed >= 1 ? parsed : null;
+      });
+      const poolHasManual = parsedManual.some((value) => value !== null);
+      const resolvedWeights = poolHasManual
+        ? normalizeRelativeWeightsToPpm(
+            list.map((r, i) => ({
+              playerId: r.playerId,
+              ovr: Number(r.ovr) || 1,
+              rawWeight: parsedManual[i] !== null ? parsedManual[i] : computed[i].weightPpm
+            }))
+          )
+        : computed.map((item) => item.weightPpm);
+
       for (let i = 0; i < list.length; i += 1) {
-        const autoWeight = computed[i].weightPpm;
-        const manualRaw = String(list[i].manualWeight ?? '').trim();
-        const isManual = POSITIVE_INT_RE.test(manualRaw) && Number(manualRaw) >= 1;
         map.set(list[i].rowId, {
-          autoWeightPpm: autoWeight,
-          previewWeightPpm: isManual ? Number(manualRaw) : autoWeight,
-          isManual
+          autoWeightPpm: computed[i].weightPpm,
+          previewWeightPpm: resolvedWeights[i],
+          isManual: parsedManual[i] !== null
         });
       }
     }
@@ -1639,6 +1715,9 @@ export default function CreateEventWizard({
             { pool: 'C', decay: ovrDecayC, setDecay: setOvrDecayC, label: 'Pool C (Base Event Pool)' }
           ].map(({ pool, decay, setDecay, label }) => {
             const count = poolAssignments[pool].length;
+            const poolManualCount = poolAssignments[pool].filter(
+              (r) => String(r.manualWeight ?? '').trim() !== ''
+            ).length;
             const poolOdds = previewBreakdown?.pools?.[pool];
             return (
               <div key={pool} className={styles.poolCard}>
@@ -1668,6 +1747,15 @@ export default function CreateEventWizard({
                   />
                   <span className={styles.sliderValue}>{decay.toFixed(2)}</span>
                 </div>
+                {poolManualCount > 0 ? (
+                  <button
+                    type="button"
+                    className={`${styles.buttonSecondary} ${styles.buttonSmall}`}
+                    onClick={() => handleClearPoolManualWeights(pool)}
+                  >
+                    Reset Pool {pool} weights to OVR decay ({poolManualCount})
+                  </button>
+                ) : null}
               </div>
             );
           })}

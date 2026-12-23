@@ -20,6 +20,7 @@ import {
 
 import {
   computeOvrWeightsPpm,
+  normalizeRelativeWeightsToPpm,
   solveEffectivePoolRates,
   computePoolOddsBreakdown
 } from '../src/lib/pack-opener/odds.mjs';
@@ -307,4 +308,66 @@ test('computePoolOddsBreakdown throws on invalid probability sums or empty pools
       ]
     })
   );
+});
+
+test('normalizeRelativeWeightsToPpm normalizes simple ratios to exact PPM_SCALE', () => {
+  const weights = normalizeRelativeWeightsToPpm([
+    { playerId: 'p1', ovr: 124, rawWeight: 1 },
+    { playerId: 'p2', ovr: 123, rawWeight: 3 }
+  ]);
+  assert.deepEqual(weights, [250_000, 750_000]);
+  assert.equal(weights.reduce((acc, w) => acc + w, 0), PPM_SCALE);
+});
+
+test('normalizeRelativeWeightsToPpm applies donor clamp on extreme ratios and sums to PPM_SCALE', () => {
+  const singleTiny = normalizeRelativeWeightsToPpm([
+    { playerId: 'rare', ovr: 125, rawWeight: 1 },
+    { playerId: 'common', ovr: 120, rawWeight: 10_000_000 }
+  ]);
+  assert.deepEqual(singleTiny, [1, 999_999]);
+  assert.equal(singleTiny.reduce((acc, w) => acc + w, 0), PPM_SCALE);
+
+  const multipleTiny = normalizeRelativeWeightsToPpm([
+    { playerId: 'r1', ovr: 125, rawWeight: 1 },
+    { playerId: 'r2', ovr: 124, rawWeight: 1 },
+    { playerId: 'common', ovr: 120, rawWeight: 100_000_000 }
+  ]);
+  assert.deepEqual(multipleTiny, [1, 1, 999_998]);
+  assert.ok(multipleTiny.every((w) => Number.isInteger(w) && w >= 1));
+  assert.equal(multipleTiny.reduce((acc, w) => acc + w, 0), PPM_SCALE);
+});
+
+test('normalizeRelativeWeightsToPpm breaks fractional ties deterministically and round-trips exact PPM vectors', () => {
+  const tied = normalizeRelativeWeightsToPpm([
+    { playerId: 'high', ovr: 124, rawWeight: 1 },
+    { playerId: 'mid', ovr: 122, rawWeight: 1 },
+    { playerId: 'low', ovr: 120, rawWeight: 1 }
+  ]);
+  assert.deepEqual(tied, [333_333, 333_333, 333_334]);
+  assert.equal(tied.reduce((acc, w) => acc + w, 0), PPM_SCALE);
+
+  const sameOvrTied = normalizeRelativeWeightsToPpm([
+    { playerId: 'b', ovr: 122, rawWeight: 1 },
+    { playerId: 'a', ovr: 122, rawWeight: 1 },
+    { playerId: 'c', ovr: 122, rawWeight: 1 }
+  ]);
+  assert.deepEqual(sameOvrTied, [333_333, 333_334, 333_333]);
+
+  const savedPpm = [290_000, 710_000];
+  assert.deepEqual(
+    normalizeRelativeWeightsToPpm([
+      { playerId: 'p1', ovr: 124, rawWeight: savedPpm[0] },
+      { playerId: 'p2', ovr: 123, rawWeight: savedPpm[1] }
+    ]),
+    savedPpm
+  );
+});
+
+test('normalizeRelativeWeightsToPpm validates inputs', () => {
+  assert.throws(() => normalizeRelativeWeightsToPpm([]));
+  assert.throws(() => normalizeRelativeWeightsToPpm(null));
+  assert.throws(() => normalizeRelativeWeightsToPpm([{ playerId: 'a', ovr: 120, rawWeight: 0 }]));
+  assert.throws(() => normalizeRelativeWeightsToPpm([{ playerId: 'a', ovr: 120, rawWeight: -5 }]));
+  assert.throws(() => normalizeRelativeWeightsToPpm([{ playerId: 'a', ovr: 120, rawWeight: Number.NaN }]));
+  assert.throws(() => normalizeRelativeWeightsToPpm([{ playerId: 'a', ovr: 120, rawWeight: Number.POSITIVE_INFINITY }]));
 });
