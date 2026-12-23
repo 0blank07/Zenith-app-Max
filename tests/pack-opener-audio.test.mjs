@@ -459,6 +459,107 @@ test('syncGuestReceiptWithServer swallows offline errors and syncs lower server-
   assert.equal(after.wallet.userId, 'srv-gid-1');
 });
 
+test('syncGuestReceiptWithServer preserves concurrent pulls, inventory, pity, and stats made while fetch is in flight', async () => {
+  const storage = createMemoryStorage();
+  const now = '2026-12-23T12:00:00.000Z';
+  loadGuestState(now, { storage });
+  const { event, revision, players } = makeFixtureEvent();
+
+  let resolveFetch;
+  const fetchPromise = new Promise((resolve) => {
+    resolveFetch = resolve;
+  });
+
+  const syncPromise = syncGuestReceiptWithServer({
+    storage,
+    now,
+    fetchImpl: async () => fetchPromise
+  });
+
+  // Simulate a guest opening a 10x pack while the background receipt sync is still in flight.
+  const openRes = guestOpenDraftPacks({
+    event,
+    revision,
+    players,
+    count: 10,
+    now,
+    randFloat: () => 0.99,
+    storage
+  });
+  assert.equal(openRes.ok, true);
+  assert.equal(openRes.data.wallet.vouchersRemaining, 240);
+  assert.equal(openRes.data.activeInventoryCount, 10);
+
+  resolveFetch({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      hasReceipt: true,
+      receipt: {
+        gid: 'srv-gid-race',
+        welcomeBonusClaimed: true,
+        vouchersRemaining: 250,
+        lastGrantDateUtc: '2026-12-23'
+      },
+      grantedAmount: 0
+    })
+  });
+
+  const syncRes = await syncPromise;
+  assert.equal(syncRes.ok, true);
+  assert.equal(syncRes.synced, true);
+
+  const after = loadGuestState(now, { storage });
+  assert.equal(after.wallet.userId, 'srv-gid-race');
+  assert.equal(after.wallet.vouchersRemaining, 240);
+  assert.equal(after.activeInventoryCount, 10);
+  assert.equal(after.stats.totalPulls, 10);
+  assert.equal(after.pityByGroup['toty-26'].pityALeft, 60);
+});
+
+test('guestOpenDraftPacks recovers cleanly from corrupt pityByGroup entries without NaN or throwing', () => {
+  const now = '2026-12-23T12:00:00.000Z';
+  const { event, revision, players } = makeFixtureEvent();
+
+  for (const corruptPity of [
+    { 'toty-26': 'bad' },
+    { 'toty-26': null },
+    { 'toty-26': [] },
+    { 'toty-26': { pityALeft: 'bad', pityBLeft: 'nope', pullsSinceLastA: 'x', totalGroupPulls: -5 } },
+    { 'toty-26': { pityALeft: 'bad', pityBLeft: 5 } }
+  ]) {
+    const storage = createMemoryStorage({
+      [GUEST_STATE_STORAGE_KEY]: JSON.stringify({
+        wallet: {
+          userId: 'guest',
+          vouchersRemaining: 250,
+          lastGrantDateUtc: '2026-12-23',
+          pickResetDateUtc: '2026-12-23',
+          top50UsedToday: 0,
+          top100UsedToday: 0
+        },
+        pityByGroup: corruptPity
+      })
+    });
+
+    const openRes = guestOpenDraftPacks({
+      event,
+      revision,
+      players,
+      count: 1,
+      now,
+      randFloat: () => 0.99,
+      storage
+    });
+    assert.equal(openRes.ok, true);
+    assert.equal(Number.isFinite(openRes.data.nextPity.pityALeft), true);
+    assert.equal(Number.isFinite(openRes.data.nextPity.pityBLeft), true);
+    assert.equal(openRes.data.nextPity.pityALeft, 69);
+    const expectedB = corruptPity['toty-26']?.pityBLeft === 5 ? 4 : 9;
+    assert.equal(openRes.data.nextPity.pityBLeft, expectedB);
+  }
+});
+
 test('api-client attaches Idempotency-Key on mutations, reuses caller key, and normalizes responses', async () => {
   const calls = [];
   const mockFetch = async (url, init) => {

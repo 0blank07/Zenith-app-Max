@@ -124,6 +124,51 @@ function toNonNegInt(value, fallback = 0) {
   return Number.isFinite(num) && num >= 0 ? Math.floor(num) : fallback;
 }
 
+function toPositiveIntOrNull(value) {
+  const num = Number(value);
+  return Number.isFinite(num) && num >= 1 ? Math.floor(num) : null;
+}
+
+function normalizePityByGroup(rawPityByGroup) {
+  if (!rawPityByGroup || typeof rawPityByGroup !== 'object' || Array.isArray(rawPityByGroup)) {
+    return { pityByGroup: {}, dirty: rawPityByGroup !== undefined && rawPityByGroup !== null };
+  }
+  const out = {};
+  let dirty = false;
+  for (const [groupId, entry] of Object.entries(rawPityByGroup)) {
+    const safeGroupId = typeof groupId === 'string' ? groupId.trim() : '';
+    if (!safeGroupId || !entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      dirty = true;
+      continue;
+    }
+    const pityALeft = toPositiveIntOrNull(entry.pityALeft);
+    const pityBLeft = toPositiveIntOrNull(entry.pityBLeft);
+    const pullsSinceLastA = toNonNegInt(entry.pullsSinceLastA, 0);
+    const totalGroupPulls = toNonNegInt(entry.totalGroupPulls, 0);
+    if (pityALeft === null && pityBLeft === null) {
+      dirty = true;
+      continue;
+    }
+    if (
+      pityALeft !== entry.pityALeft
+      || pityBLeft !== entry.pityBLeft
+      || pullsSinceLastA !== entry.pullsSinceLastA
+      || totalGroupPulls !== entry.totalGroupPulls
+      || entry.pityGroupId !== safeGroupId
+    ) {
+      dirty = true;
+    }
+    out[safeGroupId] = {
+      pityGroupId: safeGroupId,
+      pityALeft,
+      pityBLeft,
+      pullsSinceLastA,
+      totalGroupPulls
+    };
+  }
+  return { pityByGroup: out, dirty };
+}
+
 function normalizeStats(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   const sumPullsToA = toNonNegInt(src.sumPullsToA, 0);
@@ -207,6 +252,11 @@ function normalizeRecord(raw, nowDate) {
     }
   }
 
+  const { pityByGroup, dirty: pityDirty } = normalizePityByGroup(raw.pityByGroup);
+  if (pityDirty) {
+    dirty = true;
+  }
+
   const record = {
     wallet: {
       userId: typeof rawWallet.userId === 'string' && rawWallet.userId.trim() ? rawWallet.userId.trim() : 'guest',
@@ -222,9 +272,7 @@ function normalizeRecord(raw, nowDate) {
       nextGrantAtUtc: getNextUtcResetIso(nowDate)
     },
     stats: normalizeStats(raw.stats),
-    pityByGroup: raw.pityByGroup && typeof raw.pityByGroup === 'object' && !Array.isArray(raw.pityByGroup)
-      ? { ...raw.pityByGroup }
-      : {},
+    pityByGroup,
     pendingPicks: Array.isArray(raw.pendingPicks)
       ? raw.pendingPicks.filter((p) => p && typeof p === 'object' && p.id && p.claimedAt == null)
       : [],
@@ -483,11 +531,20 @@ export function guestOpenDraftPacks({
   }
 
   const pityGroupId = event.pityGroupId || event.id;
-  const prevPity = record.pityByGroup[pityGroupId] || null;
+  const rawPrevPity = record.pityByGroup[pityGroupId];
+  const prevPity = rawPrevPity && typeof rawPrevPity === 'object' && !Array.isArray(rawPrevPity)
+    ? rawPrevPity
+    : null;
   const guaranteeA = Number(resolvedRevision.guaranteeA);
   const guaranteeB = Number(resolvedRevision.guaranteeB);
-  const startPityA = prevPity ? Math.min(Math.max(1, Number(prevPity.pityALeft)), guaranteeA) : guaranteeA;
-  const startPityB = prevPity ? Math.min(Math.max(1, Number(prevPity.pityBLeft)), guaranteeB) : guaranteeB;
+  const rawPrevA = prevPity ? Number(prevPity.pityALeft) : NaN;
+  const rawPrevB = prevPity ? Number(prevPity.pityBLeft) : NaN;
+  const startPityA = Number.isFinite(rawPrevA) && rawPrevA >= 1
+    ? Math.min(Math.floor(rawPrevA), guaranteeA)
+    : guaranteeA;
+  const startPityB = Number.isFinite(rawPrevB) && rawPrevB >= 1
+    ? Math.min(Math.floor(rawPrevB), guaranteeB)
+    : guaranteeB;
   let pullsSinceLastA = prevPity ? toNonNegInt(prevPity.pullsSinceLastA, 0) : 0;
   let totalGroupPulls = prevPity ? toNonNegInt(prevPity.totalGroupPulls, 0) : 0;
 
@@ -1084,22 +1141,24 @@ export async function syncGuestReceiptWithServer({
     }
 
     const receipt = payload.receipt;
+    // Re-read storage after await so pulls/claims/exchanges/deletes made in flight are preserved.
+    const freshRecord = loadRecord(nowDate, resolvedStorage);
     if (typeof receipt.gid === 'string' && receipt.gid.trim()) {
-      record.wallet.userId = receipt.gid.trim();
+      freshRecord.wallet.userId = receipt.gid.trim();
     }
     const serverDate = typeof receipt.lastGrantDateUtc === 'string' ? receipt.lastGrantDateUtc.trim() : '';
-    const serverIsNewerGrant = Boolean(serverDate) && serverDate > record.wallet.lastGrantDateUtc;
+    const serverIsNewerGrant = Boolean(serverDate) && serverDate > freshRecord.wallet.lastGrantDateUtc;
     if (typeof receipt.vouchersRemaining === 'number' && Number.isFinite(receipt.vouchersRemaining)) {
       const serverVouchers = Math.min(MAX_VOUCHERS, Math.max(0, Math.floor(receipt.vouchersRemaining)));
-      if (serverIsNewerGrant || serverVouchers < record.wallet.vouchersRemaining) {
-        record.wallet.vouchersRemaining = serverVouchers;
+      if (serverIsNewerGrant || serverVouchers < freshRecord.wallet.vouchersRemaining) {
+        freshRecord.wallet.vouchersRemaining = serverVouchers;
       }
     }
-    if (serverIsNewerGrant || (!record.wallet.lastGrantDateUtc && serverDate)) {
-      record.wallet.lastGrantDateUtc = serverDate;
+    if (serverIsNewerGrant || (!freshRecord.wallet.lastGrantDateUtc && serverDate)) {
+      freshRecord.wallet.lastGrantDateUtc = serverDate;
     }
-    record.wallet.welcomeBonusClaimed = Boolean(receipt.welcomeBonusClaimed);
-    writeRawRecord(resolvedStorage, record);
+    freshRecord.wallet.welcomeBonusClaimed = Boolean(receipt.welcomeBonusClaimed);
+    writeRawRecord(resolvedStorage, freshRecord);
 
     return { ok: true, synced: true, data: payload };
   } catch (err) {
