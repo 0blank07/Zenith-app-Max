@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { formatCardSourceLabel } from '../../../src/lib/pack-opener/constants.mjs';
-import { UNTRADABLE_CARD_BADGE_URL } from '../image-asset-urls';
 import { getPlayerCardVariant } from '../player-detail-utils';
 import {
   EXPORT_FALLBACK_CARD_URL,
@@ -372,9 +371,6 @@ export default function SharePullModal({
   const leagueUrl = variant === 'normal' && s.leagueImage && !hiddenFlags.has('league')
     ? normalizeExportAssetUrl(s.leagueImage)
     : '';
-  const untradableUrl = normalized.isUntradable && !hiddenFlags.has('untradable')
-    ? normalizeExportAssetUrl(UNTRADABLE_CARD_BADGE_URL)
-    : '';
 
   const poolLabel = formatPoolLabel(normalized.pool);
   const telegramHref = `https://t.me/share/url?url=${encodeURIComponent(SHARE_BASE_URL)}&text=${encodeURIComponent(shareText)}`;
@@ -459,73 +455,61 @@ export default function SharePullModal({
                     onError={() => setPlayerFailed(true)}
                   />
                   <div
-                    className={styles.shareArtOvr}
-                    style={{ color: s.colorRating || '#FFE08A' }}
+                    className={styles.cardArtOvr}
+                    style={{ color: s.colorRating || '#FFFFFF' }}
                   >
                     {normalized.ovr || '--'}
                   </div>
                   <div
-                    className={styles.shareArtPos}
+                    className={styles.cardArtPos}
                     style={{ color: s.colorPosition || '#FFFFFF' }}
                   >
                     {normalized.position || 'FC'}
                   </div>
                   <div
-                    className={styles.shareArtName}
+                    className={styles.cardArtName}
                     style={{ color: s.colorName || '#FFFFFF' }}
                   >
                     {normalized.name}
                   </div>
-                  {(nationUrl || clubUrl || leagueUrl) ? (
-                    <div className={styles.shareArtFlags}>
-                      {nationUrl ? (
-                        <img
-                          src={nationUrl}
-                          alt={s.nation || 'Nation'}
-                          className={styles.shareArtFlag}
-                          crossOrigin="anonymous"
-                          referrerPolicy="no-referrer"
-                          loading="eager"
-                          decoding="sync"
-                          onError={() => hideFlag('nation')}
-                        />
-                      ) : null}
-                      {clubUrl ? (
-                        <img
-                          src={clubUrl}
-                          alt={s.club || 'Club'}
-                          className={styles.shareArtFlag}
-                          crossOrigin="anonymous"
-                          referrerPolicy="no-referrer"
-                          loading="eager"
-                          decoding="sync"
-                          onError={() => hideFlag('club')}
-                        />
-                      ) : null}
-                      {leagueUrl ? (
-                        <img
-                          src={leagueUrl}
-                          alt={s.league || 'League'}
-                          className={styles.shareArtFlag}
-                          crossOrigin="anonymous"
-                          referrerPolicy="no-referrer"
-                          loading="eager"
-                          decoding="sync"
-                          onError={() => hideFlag('league')}
-                        />
-                      ) : null}
-                    </div>
-                  ) : null}
-                  {untradableUrl ? (
+                  {nationUrl ? (
                     <img
-                      src={untradableUrl}
-                      alt="Untradable"
-                      className={styles.shareArtUntradable}
+                      src={nationUrl}
+                      alt={s.nation || 'Nation'}
+                      className={`${styles.cardArtFlag} ${
+                        variant === 'normal' ? styles.cardArtNationNormal : styles.cardArtNationHero
+                      }`}
                       crossOrigin="anonymous"
                       referrerPolicy="no-referrer"
                       loading="eager"
                       decoding="sync"
-                      onError={() => hideFlag('untradable')}
+                      onError={() => hideFlag('nation')}
+                    />
+                  ) : null}
+                  {leagueUrl ? (
+                    <img
+                      src={leagueUrl}
+                      alt={s.league || 'League'}
+                      className={`${styles.cardArtFlag} ${styles.cardArtLeagueNormal}`}
+                      crossOrigin="anonymous"
+                      referrerPolicy="no-referrer"
+                      loading="eager"
+                      decoding="sync"
+                      onError={() => hideFlag('league')}
+                    />
+                  ) : null}
+                  {clubUrl ? (
+                    <img
+                      src={clubUrl}
+                      alt={s.club || 'Club'}
+                      className={`${styles.cardArtFlag} ${
+                        variant === 'normal' ? styles.cardArtClubNormal : styles.cardArtClubHero
+                      }`}
+                      crossOrigin="anonymous"
+                      referrerPolicy="no-referrer"
+                      loading="eager"
+                      decoding="sync"
+                      onError={() => hideFlag('club')}
                     />
                   ) : null}
                 </div>
@@ -545,9 +529,6 @@ export default function SharePullModal({
                       </span>
                     ) : null}
                     <span className={styles.shareSourcePill}>{shareSourceLabel}</span>
-                    <span className={styles.revealMetaTag}>
-                      {normalized.isTradable ? 'Tradable' : 'Untradable'}
-                    </span>
                   </div>
 
                   {(normalized.baseOddsPpm || normalized.effectiveOddsPpm) ? (

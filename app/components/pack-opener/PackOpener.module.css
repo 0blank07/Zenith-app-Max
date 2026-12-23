@@ -5337,12 +5337,16 @@
 
 .shareCardArtFrame {
   position: relative;
-  width: 140px;
-  height: 186px;
+  width: 144px;
+  aspect-ratio: 3 / 4;
   flex-shrink: 0;
-  border-radius: 12px;
+  border-radius: 10px;
   overflow: hidden;
-  background: #141B22;
+  background: transparent;
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .shareArtOvr {
