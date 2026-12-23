@@ -15,6 +15,7 @@ import {
   openDraftPacksRequest
 } from './api-client';
 import { createPackAudioManager } from './audio';
+import CardActionLinks from './CardActionLinks';
 import CollectionTab from './CollectionTab.client';
 import DraftsTab from './DraftsTab.client';
 import ExchangePanel from './ExchangePanel.client';
@@ -25,9 +26,11 @@ import {
   loadGuestState,
   syncGuestReceiptWithServer
 } from './guest-store';
+import LuckStatsTab from './LuckStatsTab.client';
 import { CollectionIcon } from './PackCardArt';
 import PackOpenerHud from './PackOpenerHud.client';
 import PackRevealModal from './PackRevealModal.client';
+import SharePullModal from './SharePullModal.client';
 import styles from './PackOpener.module.css';
 
 const ANIMATIONS_STORAGE_KEY = 'zenith_pack_opener_animations';
@@ -62,6 +65,13 @@ function createEmptyStats() {
     poolCHits: 0,
     totalDuplicatesReceived: 0,
     bestOvr: 0,
+    bestOvrSnapshot: null,
+    rarestBaseOddsPpm: null,
+    rarestPullSnapshot: null,
+    best10xScore: null,
+    best10xOpening: null,
+    sumPullsToA: 0,
+    aCyclesCompleted: 0,
     avgPullsToA: null
   };
 }
@@ -142,6 +152,7 @@ export default function PackOpenerApp({
   const [lastOpenResult, setLastOpenResult] = useState(null);
   const [authStateLoaded, setAuthStateLoaded] = useState(false);
   const [exchangeHandoff, setExchangeHandoff] = useState(null);
+  const [shareCard, setShareCard] = useState(null);
 
   const [extraTimePools, setExtraTimePools] = useState(() => (
     Array.isArray(initialExtraTimePools) ? initialExtraTimePools : []
@@ -670,6 +681,24 @@ export default function PackOpenerApp({
     setExchangeHandoff(null);
   }, []);
 
+  const handleOpenShare = useCallback((card) => {
+    if (!card || typeof card !== 'object') return;
+    setShareCard(card);
+  }, []);
+
+  const defaultRenderCardActions = useCallback((card) => (
+    <CardActionLinks
+      card={card}
+      onShare={handleOpenShare}
+      onMenuClick={playMenuClick}
+      compact
+    />
+  ), [handleOpenShare, playMenuClick]);
+
+  const effectiveRenderCardActions = typeof renderCardActions === 'function'
+    ? renderCardActions
+    : defaultRenderCardActions;
+
   const handleGuestImportSuccess = useCallback(async (data) => {
     if (data && typeof data === 'object') {
       applyPlayerState(data);
@@ -827,7 +856,7 @@ export default function PackOpenerApp({
         audioManager={audioRef.current}
         onToggleSound={handleToggleSound}
         onToggleAnimations={handleToggleAnimations}
-        renderCardActions={renderCardActions}
+        renderCardActions={effectiveRenderCardActions}
         onClose={() => setLastOpenResult(null)}
         onMenuClick={playMenuClick}
       />
@@ -887,7 +916,7 @@ export default function PackOpenerApp({
           onOpenSuccess={handleExtraTimeOpenSuccess}
           onClaimSuccess={handleExtraTimeClaimSuccess}
           onMenuClick={playMenuClick}
-          renderCardActions={renderCardActions}
+          renderCardActions={effectiveRenderCardActions}
           exchangeSlot={(
             <ExchangePanel
               events={eventsByView?.latest || []}
@@ -904,7 +933,7 @@ export default function PackOpenerApp({
               onToggleAnimations={handleToggleAnimations}
               onExchangeSuccess={handleExchangeSuccess}
               onMenuClick={playMenuClick}
-              renderCardActions={renderCardActions}
+              renderCardActions={effectiveRenderCardActions}
               serverOffsetMs={serverOffsetMs}
               incomingHandoff={exchangeHandoff}
               onClearHandoff={handleClearExchangeHandoff}
@@ -935,7 +964,7 @@ export default function PackOpenerApp({
           onRestoreSuccess={handleRestoreInventorySuccess}
           onSendToExchange={handleSendToExchange}
           onMenuClick={playMenuClick}
-          renderCardActions={renderCardActions}
+          renderCardActions={effectiveRenderCardActions}
           onGoToDrafts={() => {
             playMenuClick();
             setActiveTab('drafts');
@@ -943,46 +972,36 @@ export default function PackOpenerApp({
         />
       </div>
 
-      {/* Luck Stats slot (Task 12 plugs in LuckStatsTab + CardActionLinks + SharePullModal) */}
+      {/* Luck Stats tab */}
       <div
         role="tabpanel"
         aria-labelledby="pack-tab-luck-stats"
         hidden={activeTab !== 'luck-stats'}
         className={styles.tabPanel}
       >
-        <section className={styles.placeholderPanel}>
-          <h2 className={styles.placeholderTitle}>Luck Stats</h2>
-          <p className={styles.placeholderText}>
-            Lifetime opening stats track live as you pull cards. Full showcase cards, pull history, and share modals connect here next.
-          </p>
-          <div className={styles.statSummaryGrid}>
-            <div className={styles.stageStatBox}>
-              <span className={styles.stageStatLabel}>Total Pulls</span>
-              <span className={styles.stageStatValue}>{stats?.totalPulls ?? 0}</span>
-            </div>
-            <div className={styles.stageStatBox}>
-              <span className={styles.stageStatLabel}>Vouchers Spent</span>
-              <span className={styles.stageStatValue}>{stats?.totalVouchersSpent ?? 0}</span>
-            </div>
-            <div className={styles.stageStatBox}>
-              <span className={styles.stageStatLabel}>Best OVR</span>
-              <span className={styles.stageStatValue}>{stats?.bestOvr > 0 ? stats.bestOvr : '—'}</span>
-            </div>
-            <div className={styles.stageStatBox}>
-              <span className={styles.stageStatLabel}>Pool A Hits</span>
-              <span className={styles.stageStatValue}>{stats?.poolAHits ?? 0}</span>
-            </div>
-            <div className={styles.stageStatBox}>
-              <span className={styles.stageStatLabel}>Pool B Hits</span>
-              <span className={styles.stageStatValue}>{stats?.poolBHits ?? 0}</span>
-            </div>
-            <div className={styles.stageStatBox}>
-              <span className={styles.stageStatLabel}>Pool C Hits</span>
-              <span className={styles.stageStatValue}>{stats?.poolCHits ?? 0}</span>
-            </div>
-          </div>
-        </section>
+        <LuckStatsTab
+          stats={stats}
+          eventsByView={eventsByView}
+          authenticated={authenticated}
+          authLoading={authLoading}
+          isActive={activeTab === 'luck-stats'}
+          onShare={handleOpenShare}
+          renderCardActions={effectiveRenderCardActions}
+          onMenuClick={playMenuClick}
+          onGoToDrafts={() => {
+            playMenuClick();
+            setActiveTab('drafts');
+          }}
+        />
       </div>
+
+      <SharePullModal
+        open={Boolean(shareCard)}
+        card={shareCard}
+        stats={stats}
+        onClose={() => setShareCard(null)}
+        onMenuClick={playMenuClick}
+      />
     </div>
   );
 }

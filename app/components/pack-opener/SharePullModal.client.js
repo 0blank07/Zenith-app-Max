@@ -1,0 +1,666 @@
+'use client';
+
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { formatCardSourceLabel } from '../../../src/lib/pack-opener/constants.mjs';
+import { UNTRADABLE_CARD_BADGE_URL } from '../image-asset-urls';
+import { getPlayerCardVariant } from '../player-detail-utils';
+import {
+  EXPORT_FALLBACK_CARD_URL,
+  EXPORT_FALLBACK_PLAYER_URL,
+  normalizeExportAssetUrl
+} from '../squad-export-media';
+import { formatOddsCombined, normalizeCardData } from './CardActionLinks';
+import styles from './PackOpener.module.css';
+
+const FOCUSABLE_SELECTOR = [
+  'a[href]',
+  'button:not([disabled])',
+  'textarea:not([disabled])',
+  'input:not([disabled])',
+  'select:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])'
+].join(', ');
+
+const SHARE_BASE_URL = 'https://zenithfcm.com/tools/pack-opener';
+const IMAGE_WAIT_TIMEOUT_MS = 4000;
+
+function getFocusableElements(container) {
+  if (!container) return [];
+  return Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
+    (el) => el.offsetParent !== null || el === document.activeElement
+  );
+}
+
+function formatPoolLabel(pool) {
+  const normalized = String(pool || '').toUpperCase();
+  if (normalized === 'A') return 'Pool A';
+  if (normalized === 'B') return 'Pool B';
+  if (normalized === 'C') return 'Pool C';
+  if (normalized === 'MAX') return 'Max OVR';
+  if (normalized === 'ET') return 'Extra Time';
+  return '';
+}
+
+function getPoolBadgeClass(pool) {
+  const normalized = String(pool || '').toUpperCase();
+  if (normalized === 'A' || normalized === 'MAX') return styles.poolBadgeA;
+  if (normalized === 'B') return styles.poolBadgeB;
+  if (normalized === 'ET') return styles.poolBadgeET;
+  return styles.poolBadgeC;
+}
+
+function formatAvgPulls(stats) {
+  const cycles = Number(stats?.aCyclesCompleted) || 0;
+  const direct = stats?.avgPullsToA;
+  if (Number.isFinite(direct) && direct > 0) {
+    return direct.toFixed(1).replace(/\.0$/, '');
+  }
+  if (cycles > 0) {
+    const sum = Number(stats?.sumPullsToA) || 0;
+    if (sum > 0) return (sum / cycles).toFixed(1).replace(/\.0$/, '');
+  }
+  return '—';
+}
+
+function buildSafeFilename(name, ovr) {
+  const slug = String(name || 'pull')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 32) || 'pull';
+  return `zenithfcm_${slug}_${ovr || 0}.png`;
+}
+
+function waitForShowcaseImages(container) {
+  if (!container) return Promise.resolve();
+  const images = Array.from(container.querySelectorAll('img'));
+  if (images.length === 0) return Promise.resolve();
+
+  const waitOne = (img) => new Promise((resolve) => {
+    const fallback = img.dataset.exportFallback || '';
+    const applyFallbackOrHide = () => {
+      if (fallback && img.getAttribute('src') !== fallback) {
+        img.src = fallback;
+        resolve();
+        return;
+      }
+      if (!fallback) {
+        img.style.visibility = 'hidden';
+      }
+      resolve();
+    };
+
+    if (img.complete) {
+      if (img.naturalWidth <= 0) {
+        applyFallbackOrHide();
+      } else {
+        resolve();
+      }
+      return;
+    }
+
+    let settled = false;
+    const finish = (failed) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      img.removeEventListener('load', onLoad);
+      img.removeEventListener('error', onError);
+      if (failed) applyFallbackOrHide();
+      else resolve();
+    };
+    const onLoad = () => finish(false);
+    const onError = () => finish(true);
+    const timer = window.setTimeout(() => finish(img.naturalWidth <= 0), IMAGE_WAIT_TIMEOUT_MS);
+
+    img.addEventListener('load', onLoad, { once: true });
+    img.addEventListener('error', onError, { once: true });
+  });
+
+  return Promise.all(images.map(waitOne));
+}
+
+export default function SharePullModal({
+  open = false,
+  card = null,
+  stats = null,
+  onClose,
+  onMenuClick
+}) {
+  const titleId = useId();
+  const descId = useId();
+  const dialogRef = useRef(null);
+  const closeBtnRef = useRef(null);
+  const showcaseRef = useRef(null);
+  const prevFocusRef = useRef(null);
+  const cachedBlobRef = useRef({ key: '', blob: null });
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const onMenuClickRef = useRef(onMenuClick);
+  onMenuClickRef.current = onMenuClick;
+
+  const normalized = useMemo(() => normalizeCardData(card), [card]);
+  const cardKey = `${normalized.playerId}:${normalized.ovr}:${normalized.baseOddsPpm ?? ''}:${normalized.effectiveOddsPpm ?? ''}:${normalized.pool}`;
+
+  const [bgFailed, setBgFailed] = useState(false);
+  const [playerFailed, setPlayerFailed] = useState(false);
+  const [hiddenFlags, setHiddenFlags] = useState(() => new Set());
+  const [isExporting, setIsExporting] = useState(false);
+  const [activeAction, setActiveAction] = useState('');
+  const [feedback, setFeedback] = useState({ kind: '', text: '' });
+
+  // Reset fallback and cached blob state whenever card changes or modal reopens.
+  useEffect(() => {
+    setBgFailed(false);
+    setPlayerFailed(false);
+    setHiddenFlags(new Set());
+    setFeedback({ kind: '', text: '' });
+    setActiveAction('');
+    cachedBlobRef.current = { key: '', blob: null };
+  }, [open, cardKey]);
+
+  // Body scroll lock, Escape closing, focus trap, and focus save/restore.
+  useEffect(() => {
+    if (!open || !card) return undefined;
+
+    prevFocusRef.current = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const focusTimer = window.setTimeout(() => {
+      closeBtnRef.current?.focus();
+    }, 0);
+
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        if (typeof onMenuClickRef.current === 'function') onMenuClickRef.current();
+        onCloseRef.current?.();
+        return;
+      }
+      if (event.key !== 'Tab' || !dialogRef.current) return;
+      const focusables = getFocusableElements(dialogRef.current);
+      if (focusables.length === 0) {
+        event.preventDefault();
+        dialogRef.current.focus();
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey) {
+        if (!dialogRef.current.contains(active) || active === first) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (!dialogRef.current.contains(active) || active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.clearTimeout(focusTimer);
+      document.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = prevOverflow;
+      if (prevFocusRef.current && prevFocusRef.current.isConnected) {
+        prevFocusRef.current.focus();
+      }
+      prevFocusRef.current = null;
+    };
+  }, [card, open]);
+
+  const hideFlag = (flagKey) => {
+    setHiddenFlags((prev) => {
+      if (prev.has(flagKey)) return prev;
+      const next = new Set(prev);
+      next.add(flagKey);
+      return next;
+    });
+  };
+
+  const renderShowcaseBlob = useCallback(async () => {
+    if (cachedBlobRef.current.key === cardKey && cachedBlobRef.current.blob) {
+      return cachedBlobRef.current.blob;
+    }
+    const target = showcaseRef.current;
+    if (!target) {
+      throw new Error('Share preview is not ready.');
+    }
+
+    await waitForShowcaseImages(target);
+
+    const html2canvas = (await import('html2canvas')).default;
+    const canvas = await html2canvas(target, {
+      backgroundColor: '#0B1016',
+      scale: 2,
+      useCORS: true,
+      allowTaint: false,
+      logging: false
+    });
+
+    const blob = await new Promise((resolve, reject) => {
+      canvas.toBlob((result) => {
+        if (result) resolve(result);
+        else reject(new Error('Could not encode showcase PNG.'));
+      }, 'image/png');
+    });
+
+    cachedBlobRef.current = { key: cardKey, blob };
+    return blob;
+  }, [cardKey]);
+
+  const shareSourceLabel = normalized.sourceLabel || (
+    normalized.acquiredVia
+      ? formatCardSourceLabel({ acquiredVia: normalized.acquiredVia, eventName: normalized.eventName })
+      : 'ZenithFCM Pack Opener'
+  );
+
+  const shareText = useMemo(() => {
+    const bits = [`Just pulled ${normalized.ovr > 0 ? `${normalized.ovr} OVR ` : ''}${normalized.name}`];
+    if (normalized.position) bits[0] += ` (${normalized.position})`;
+    if (normalized.baseOddsPpm) {
+      bits.push(`Base odds: ${formatOddsCombined(normalized.baseOddsPpm)}`);
+    }
+    bits.push('on ZenithFCM FC Mobile Pack Opener!');
+    return bits.join(' · ');
+  }, [normalized.baseOddsPpm, normalized.name, normalized.ovr, normalized.position]);
+
+  const copyFallbackText = async () => {
+    if (!navigator?.clipboard?.writeText) {
+      return false;
+    }
+    try {
+      await navigator.clipboard.writeText(`${shareText}\n${SHARE_BASE_URL}`);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const handleDownloadPng = async () => {
+    if (isExporting) return;
+    if (typeof onMenuClick === 'function') onMenuClick();
+    setIsExporting(true);
+    setActiveAction('download');
+    setFeedback({ kind: '', text: '' });
+
+    try {
+      const blob = await renderShowcaseBlob();
+      const url = URL.createObjectURL(blob);
+      try {
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = buildSafeFilename(normalized.name, normalized.ovr);
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      } finally {
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+      setFeedback({ kind: 'success', text: 'PNG downloaded!' });
+    } catch {
+      setFeedback({
+        kind: 'error',
+        text: 'Could not export PNG right now. Try copying the share link instead.'
+      });
+    } finally {
+      setIsExporting(false);
+      setActiveAction('');
+    }
+  };
+
+  const handleCopyForDiscord = async () => {
+    if (isExporting) return;
+    if (typeof onMenuClick === 'function') onMenuClick();
+    setIsExporting(true);
+    setActiveAction('copy');
+    setFeedback({ kind: '', text: '' });
+
+    try {
+      const canWriteImage = (
+        typeof ClipboardItem !== 'undefined'
+        && typeof navigator !== 'undefined'
+        && typeof navigator.clipboard?.write === 'function'
+      );
+
+      if (canWriteImage) {
+        try {
+          const blob = await renderShowcaseBlob();
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+          setFeedback({ kind: 'success', text: 'PNG copied — ready to paste into Discord!' });
+          return;
+        } catch {
+          // Fall through cleanly to copying text + link when browser blocks ClipboardItem PNG.
+        }
+      }
+
+      const textCopied = await copyFallbackText();
+      if (textCopied) {
+        setFeedback({
+          kind: 'success',
+          text: 'Image clipboard unavailable — pull text and link copied instead!'
+        });
+      } else {
+        setFeedback({
+          kind: 'error',
+          text: 'Clipboard access was blocked. Use Download PNG or a share button below.'
+        });
+      }
+    } finally {
+      setIsExporting(false);
+      setActiveAction('');
+    }
+  };
+
+  if (!open || !card || !normalized.playerId) {
+    return null;
+  }
+
+  const s = normalized.snapshot;
+  const variant = getPlayerCardVariant(s);
+  const bgUrl = !bgFailed ? (normalizeExportAssetUrl(s.cardBackground) || EXPORT_FALLBACK_CARD_URL) : EXPORT_FALLBACK_CARD_URL;
+  const playerUrl = !playerFailed
+    ? (normalizeExportAssetUrl(s.playerImage) || EXPORT_FALLBACK_PLAYER_URL)
+    : EXPORT_FALLBACK_PLAYER_URL;
+  const nationUrl = s.nationFlag && !hiddenFlags.has('nation') ? normalizeExportAssetUrl(s.nationFlag) : '';
+  const clubUrl = s.clubFlag && !hiddenFlags.has('club') ? normalizeExportAssetUrl(s.clubFlag) : '';
+  const leagueUrl = variant === 'normal' && s.leagueImage && !hiddenFlags.has('league')
+    ? normalizeExportAssetUrl(s.leagueImage)
+    : '';
+  const untradableUrl = normalized.isUntradable && !hiddenFlags.has('untradable')
+    ? normalizeExportAssetUrl(UNTRADABLE_CARD_BADGE_URL)
+    : '';
+
+  const poolLabel = formatPoolLabel(normalized.pool);
+  const telegramHref = `https://t.me/share/url?url=${encodeURIComponent(SHARE_BASE_URL)}&text=${encodeURIComponent(shareText)}`;
+  const whatsappHref = `https://wa.me/?text=${encodeURIComponent(`${shareText} ${SHARE_BASE_URL}`)}`;
+  const twitterHref = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(SHARE_BASE_URL)}`;
+
+  return (
+    <div
+      className={styles.modalBackdrop}
+      role="presentation"
+      onPointerDown={(e) => {
+        if (e.target === e.currentTarget) {
+          if (typeof onMenuClick === 'function') onMenuClick();
+          onClose?.();
+        }
+      }}
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={descId}
+        tabIndex={-1}
+        className={`${styles.modalDialog} ${styles.shareDialog}`}
+      >
+        <header className={styles.etModalHeader}>
+          <div>
+            <h2 id={titleId} className={styles.etModalTitle}>Share Pull Card</h2>
+            <p id={descId} className={styles.etModalSubtitle}>
+              Export a PNG showcase card or share your pull directly.
+            </p>
+          </div>
+          <button
+            ref={closeBtnRef}
+            type="button"
+            className={styles.revealCloseBtn}
+            aria-label="Close share modal"
+            onClick={() => {
+              if (typeof onMenuClick === 'function') onMenuClick();
+              onClose?.();
+            }}
+          >
+            Close
+          </button>
+        </header>
+
+        <div className={styles.shareBody}>
+          {/* Styled ZenithFCM pull showcase card captured by html2canvas */}
+          <div className={styles.sharePreviewScroll}>
+            <div ref={showcaseRef} className={styles.shareShowcaseCard}>
+              <div className={styles.shareCardHeader}>
+                <div className={styles.shareBrandWrap}>
+                  <span className={styles.shareBrandMark}>ZENITHFCM</span>
+                  <span className={styles.shareBrandSub}>FC Mobile Pack Opener</span>
+                </div>
+                <span className={styles.shareShowcasePill}>Pull Showcase</span>
+              </div>
+
+              <div className={styles.shareCardMain}>
+                <div className={styles.shareCardArtFrame}>
+                  <img
+                    src={bgUrl}
+                    alt=""
+                    className={styles.cardArtBg}
+                    crossOrigin="anonymous"
+                    referrerPolicy="no-referrer"
+                    loading="eager"
+                    decoding="sync"
+                    data-export-fallback={EXPORT_FALLBACK_CARD_URL}
+                    onError={() => setBgFailed(true)}
+                  />
+                  <img
+                    src={playerUrl}
+                    alt={normalized.name}
+                    className={styles.cardArtPlayer}
+                    crossOrigin="anonymous"
+                    referrerPolicy="no-referrer"
+                    loading="eager"
+                    decoding="sync"
+                    data-export-fallback={EXPORT_FALLBACK_PLAYER_URL}
+                    onError={() => setPlayerFailed(true)}
+                  />
+                  <div
+                    className={styles.shareArtOvr}
+                    style={{ color: s.colorRating || '#FFE08A' }}
+                  >
+                    {normalized.ovr || '--'}
+                  </div>
+                  <div
+                    className={styles.shareArtPos}
+                    style={{ color: s.colorPosition || '#FFFFFF' }}
+                  >
+                    {normalized.position || 'FC'}
+                  </div>
+                  <div
+                    className={styles.shareArtName}
+                    style={{ color: s.colorName || '#FFFFFF' }}
+                  >
+                    {normalized.name}
+                  </div>
+                  {(nationUrl || clubUrl || leagueUrl) ? (
+                    <div className={styles.shareArtFlags}>
+                      {nationUrl ? (
+                        <img
+                          src={nationUrl}
+                          alt={s.nation || 'Nation'}
+                          className={styles.shareArtFlag}
+                          crossOrigin="anonymous"
+                          referrerPolicy="no-referrer"
+                          loading="eager"
+                          decoding="sync"
+                          onError={() => hideFlag('nation')}
+                        />
+                      ) : null}
+                      {clubUrl ? (
+                        <img
+                          src={clubUrl}
+                          alt={s.club || 'Club'}
+                          className={styles.shareArtFlag}
+                          crossOrigin="anonymous"
+                          referrerPolicy="no-referrer"
+                          loading="eager"
+                          decoding="sync"
+                          onError={() => hideFlag('club')}
+                        />
+                      ) : null}
+                      {leagueUrl ? (
+                        <img
+                          src={leagueUrl}
+                          alt={s.league || 'League'}
+                          className={styles.shareArtFlag}
+                          crossOrigin="anonymous"
+                          referrerPolicy="no-referrer"
+                          loading="eager"
+                          decoding="sync"
+                          onError={() => hideFlag('league')}
+                        />
+                      ) : null}
+                    </div>
+                  ) : null}
+                  {untradableUrl ? (
+                    <img
+                      src={untradableUrl}
+                      alt="Untradable"
+                      className={styles.shareArtUntradable}
+                      crossOrigin="anonymous"
+                      referrerPolicy="no-referrer"
+                      loading="eager"
+                      decoding="sync"
+                      onError={() => hideFlag('untradable')}
+                    />
+                  ) : null}
+                </div>
+
+                <div className={styles.shareCardMetaCol}>
+                  <h3 className={styles.sharePlayerName}>{normalized.name}</h3>
+                  <p className={styles.sharePlayerSub}>
+                    {normalized.ovr > 0 ? `${normalized.ovr} OVR` : 'Featured Pull'}
+                    {normalized.position ? ` · ${normalized.position}` : ''}
+                    {normalized.club ? ` · ${normalized.club}` : ''}
+                  </p>
+
+                  <div className={styles.shareBadgeRow}>
+                    {poolLabel ? (
+                      <span className={`${styles.poolMiniTag} ${getPoolBadgeClass(normalized.pool)}`}>
+                        {poolLabel}
+                      </span>
+                    ) : null}
+                    <span className={styles.shareSourcePill}>{shareSourceLabel}</span>
+                    <span className={styles.revealMetaTag}>
+                      {normalized.isTradable ? 'Tradable' : 'Untradable'}
+                    </span>
+                  </div>
+
+                  {(normalized.baseOddsPpm || normalized.effectiveOddsPpm) ? (
+                    <div className={styles.shareOddsGrid}>
+                      {normalized.baseOddsPpm ? (
+                        <div className={styles.shareOddsBox}>
+                          <span className={styles.shareOddsLabel}>Base Odds</span>
+                          <span className={styles.shareOddsValue}>
+                            {formatOddsCombined(normalized.baseOddsPpm)}
+                          </span>
+                        </div>
+                      ) : null}
+                      {normalized.effectiveOddsPpm ? (
+                        <div className={styles.shareOddsBox}>
+                          <span className={styles.shareOddsLabel}>Effective Odds</span>
+                          <span className={styles.shareOddsValueTeal}>
+                            {formatOddsCombined(normalized.effectiveOddsPpm)}
+                          </span>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+
+              {stats ? (
+                <div className={styles.shareStatsStrip}>
+                  <div className={styles.shareStatCell}>
+                    <span className={styles.shareStatLabel}>Total Pulls</span>
+                    <span className={styles.shareStatVal}>{Number(stats.totalPulls) || 0}</span>
+                  </div>
+                  <div className={styles.shareStatCell}>
+                    <span className={styles.shareStatLabel}>Pool A Hits</span>
+                    <span className={styles.shareStatVal}>{Number(stats.poolAHits) || 0}</span>
+                  </div>
+                  <div className={styles.shareStatCell}>
+                    <span className={styles.shareStatLabel}>Best OVR</span>
+                    <span className={styles.shareStatVal}>{Number(stats.bestOvr) > 0 ? stats.bestOvr : '—'}</span>
+                  </div>
+                  <div className={styles.shareStatCell}>
+                    <span className={styles.shareStatLabel}>Avg to A</span>
+                    <span className={styles.shareStatVal}>{formatAvgPulls(stats)}</span>
+                  </div>
+                </div>
+              ) : null}
+
+              <div className={styles.shareCardFooter}>
+                <span className={styles.shareUrlText}>zenithfcm.com/tools/pack-opener</span>
+                <span className={styles.shareDisclaimer}>
+                  Fan-made simulation tool · Not affiliated with EA Sports or FC Mobile.
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {feedback.text ? (
+            <div
+              className={feedback.kind === 'error' ? styles.openError : styles.inlineInfoNote}
+              role={feedback.kind === 'error' ? 'alert' : 'status'}
+            >
+              {feedback.text}
+            </div>
+          ) : null}
+
+          <div className={styles.sharePrimaryActions}>
+            <button
+              type="button"
+              className={`${styles.openBtn} ${styles.openBtnPrimary} ${styles.shareActionPrimary}`}
+              disabled={isExporting}
+              onClick={handleDownloadPng}
+            >
+              {isExporting && activeAction === 'download' ? 'Generating PNG…' : 'Download PNG'}
+            </button>
+            <button
+              type="button"
+              className={`${styles.openBtn} ${styles.shareActionPrimary}`}
+              disabled={isExporting}
+              onClick={handleCopyForDiscord}
+            >
+              {isExporting && activeAction === 'copy' ? 'Copying…' : 'Copy Image / Link (Discord)'}
+            </button>
+          </div>
+
+          <div className={styles.shareSocialRow}>
+            <a
+              href={telegramHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={styles.shareSocialBtn}
+              onClick={() => { if (typeof onMenuClick === 'function') onMenuClick(); }}
+            >
+              Telegram
+            </a>
+            <a
+              href={whatsappHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={styles.shareSocialBtn}
+              onClick={() => { if (typeof onMenuClick === 'function') onMenuClick(); }}
+            >
+              WhatsApp
+            </a>
+            <a
+              href={twitterHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={styles.shareSocialBtn}
+              onClick={() => { if (typeof onMenuClick === 'function') onMenuClick(); }}
+            >
+              X (Twitter)
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

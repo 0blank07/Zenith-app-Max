@@ -4291,3 +4291,919 @@
     bottom: calc(var(--zenith-mobile-nav-height, calc(65px + env(safe-area-inset-bottom, 0px))) + 118px);
   }
 }
+
+
+/* ---------- Card Ecosystem Action Links ---------- */
+
+.cardActionLinks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+}
+
+.cardActionLinksCompact {
+  gap: 4px;
+}
+
+.cardActionBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: #DCE6ED;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.1;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cardActionLinksCompact .cardActionBtn {
+  min-height: 26px;
+  padding: 3px 6px;
+  font-size: 10px;
+  border-radius: 6px;
+}
+
+.cardActionBtn:hover {
+  border-color: rgba(0, 194, 168, 0.52);
+  background: rgba(0, 194, 168, 0.14);
+  color: #FFFFFF;
+}
+
+.cardActionBtnActive {
+  border-color: rgba(0, 194, 168, 0.65);
+  background: rgba(0, 194, 168, 0.22);
+  color: #5EEAD4;
+}
+
+.cardActionBtnShare {
+  border-color: rgba(245, 196, 81, 0.42);
+  background: rgba(245, 196, 81, 0.1);
+  color: #FFE08A;
+}
+
+.cardActionBtnShare:hover {
+  border-color: rgba(245, 196, 81, 0.72);
+  background: rgba(245, 196, 81, 0.22);
+  color: #FFFFFF;
+}
+
+/* ---------- Luck Stats Tab ---------- */
+
+.luckSection {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.luckHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #14181C;
+}
+
+.luckHeaderCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.luckTitle {
+  margin: 0;
+  font-size: clamp(19px, 2.2vw, 24px);
+  font-weight: 800;
+  color: #FFFFFF;
+}
+
+.luckSubtitle {
+  margin: 0;
+  font-size: 13px;
+  color: #98A0A6;
+}
+
+.luckShareBtn {
+  min-width: 196px;
+  min-height: 42px;
+  padding: 8px 16px;
+}
+
+.luckMetricGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 10px;
+}
+
+.luckMetricPoolA {
+  border-color: rgba(245, 196, 81, 0.34);
+  background: linear-gradient(160deg, rgba(245, 196, 81, 0.09), #0F1317 65%);
+}
+
+.luckMetricPoolB {
+  border-color: rgba(77, 168, 255, 0.32);
+  background: linear-gradient(160deg, rgba(77, 168, 255, 0.09), #0F1317 65%);
+}
+
+.luckSpotlightGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.luckSpotlightCard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 15px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #14181C;
+  min-width: 0;
+}
+
+.luckSpotlightGold {
+  border-color: rgba(245, 196, 81, 0.4);
+  background: radial-gradient(circle at 92% 0%, rgba(245, 196, 81, 0.14), #14181C 60%);
+}
+
+.luckSpotlightTeal {
+  border-color: rgba(0, 194, 168, 0.4);
+  background: radial-gradient(circle at 92% 0%, rgba(0, 194, 168, 0.14), #14181C 60%);
+}
+
+.luckSpotlightHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.luckSpotlightKicker {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #98A0A6;
+}
+
+.luckSpotlightBigValue {
+  font-size: clamp(20px, 2.4vw, 26px);
+  font-weight: 900;
+  color: #FFFFFF;
+  font-variant-numeric: tabular-nums;
+}
+
+.luckSpotlightOddsRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.luckOddsPill,
+.luckOddsPillTeal {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.luckOddsPill {
+  background: rgba(245, 196, 81, 0.16);
+  border: 1px solid rgba(245, 196, 81, 0.42);
+  color: #FFE08A;
+}
+
+.luckOddsPillTeal {
+  background: rgba(0, 194, 168, 0.16);
+  border: 1px solid rgba(0, 194, 168, 0.42);
+  color: #5EEAD4;
+}
+
+.luckOddsNote {
+  font-size: 11px;
+  color: #98A0A6;
+}
+
+.luckSpotlightBody {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.luckSpotlightArt {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.luckSpotlightInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.luckSpotlightName {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  color: #FFFFFF;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.luckSpotlightMeta {
+  margin: 0;
+  font-size: 12.5px;
+  color: #C7D1D9;
+}
+
+.luckCardActions {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: 2px;
+}
+
+.luckCardActions .cardActionLinks {
+  justify-content: flex-start;
+}
+
+.luckEmptyInline {
+  margin: 0;
+  font-size: 12.5px;
+  color: #98A0A6;
+  line-height: 1.5;
+}
+
+.luckPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 15px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #14181C;
+}
+
+.luckPanelHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+
+.luckPanelTitle {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  color: #FFFFFF;
+}
+
+.luckPanelSub {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: #98A0A6;
+}
+
+.luckBadgeGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.luckBest10xGrid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.luckMiniCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 9px 7px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #0F1317;
+  min-width: 0;
+  text-align: center;
+}
+
+.luckMiniCardGold {
+  border-color: rgba(245, 196, 81, 0.52);
+  background: linear-gradient(180deg, rgba(245, 196, 81, 0.12), #0F1317 65%);
+}
+
+.luckMiniCardTop {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.luckMiniName {
+  max-width: 100%;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #FFFFFF;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.luckMiniMeta {
+  font-size: 10.5px;
+  color: #C7D1D9;
+  font-variant-numeric: tabular-nums;
+}
+
+.luckMiniOdds {
+  font-size: 10px;
+  color: #5EEAD4;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.luckMiniActions {
+  width: 100%;
+  margin-top: 2px;
+}
+
+.luckGuestPrompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px dashed rgba(0, 194, 168, 0.42);
+  background: rgba(0, 194, 168, 0.06);
+}
+
+.luckGuestCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.luckGuestTitle {
+  font-size: 14px;
+  color: #FFFFFF;
+}
+
+.luckGuestText {
+  margin: 0;
+  font-size: 12.5px;
+  color: #C7D1D9;
+  line-height: 1.5;
+}
+
+.luckSignInBtn {
+  min-height: 40px;
+  padding: 7px 16px;
+}
+
+/* ---------- Paginated Pull History ---------- */
+
+.historyList {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.historyRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #0F1317;
+  min-width: 0;
+}
+
+.historyRowArt {
+  flex-shrink: 0;
+}
+
+.historyRowMain {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.historyRowTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 6px;
+}
+
+.historyPlayerName {
+  font-size: 14px;
+  font-weight: 800;
+  color: #FFFFFF;
+}
+
+.historyRowMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 5px;
+  font-size: 12px;
+  color: #C7D1D9;
+}
+
+.historyRowDetails {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.historyRevPill {
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: #98A0A6;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+}
+
+.historyOddsChip,
+.historyOddsChipTeal {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 10.5px;
+}
+
+.historyOddsChip {
+  background: rgba(245, 196, 81, 0.12);
+  border: 1px solid rgba(245, 196, 81, 0.34);
+  color: #FFE08A;
+}
+
+.historyOddsChipTeal {
+  background: rgba(0, 194, 168, 0.12);
+  border: 1px solid rgba(0, 194, 168, 0.34);
+  color: #5EEAD4;
+}
+
+.historyTime {
+  color: #7D8994;
+  font-size: 10.5px;
+}
+
+.historyRowActions {
+  margin-top: 2px;
+}
+
+.historyRowActions .cardActionLinks {
+  justify-content: flex-start;
+}
+
+.historyFooter {
+  display: flex;
+  justify-content: center;
+  padding-top: 4px;
+}
+
+/* ---------- Share Pull Modal & Showcase Card ---------- */
+
+.shareDialog {
+  width: min(640px, 100%);
+}
+
+.shareBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.sharePreviewScroll {
+  overflow-x: auto;
+  padding: 2px;
+}
+
+.shareShowcaseCard {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 16px;
+  border: 1px solid rgba(0, 194, 168, 0.45);
+  background: linear-gradient(150deg, #0D1720 0%, #0B1016 52%, #141B23 100%);
+  color: #E6EEF2;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 320px;
+}
+
+.shareCardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.shareBrandWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.shareBrandMark {
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  color: #5EEAD4;
+}
+
+.shareBrandSub {
+  font-size: 11px;
+  color: #98A0A6;
+  font-weight: 600;
+}
+
+.shareShowcasePill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 196, 81, 0.5);
+  background: rgba(245, 196, 81, 0.14);
+  color: #FFE08A;
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.shareCardMain {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.shareCardArtFrame {
+  position: relative;
+  width: 140px;
+  height: 186px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #141B22;
+}
+
+.shareArtOvr {
+  position: absolute;
+  top: 10%;
+  left: 14%;
+  font-size: 23px;
+  font-weight: 900;
+  line-height: 1;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+.shareArtPos {
+  position: absolute;
+  top: 25%;
+  left: 14%;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+.shareArtName {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  bottom: 18%;
+  font-size: 11.5px;
+  font-weight: 800;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+}
+
+.shareArtFlags {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 7%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+}
+
+.shareArtFlag {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
+.shareArtUntradable {
+  position: absolute;
+  top: 8%;
+  right: 10%;
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
+.shareCardMetaCol {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.sharePlayerName {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1.15;
+  color: #FFFFFF;
+}
+
+.sharePlayerSub {
+  margin: 0;
+  font-size: 13px;
+  color: #C7D1D9;
+}
+
+.shareBadgeRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.shareSourcePill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(77, 168, 255, 0.42);
+  background: rgba(77, 168, 255, 0.14);
+  color: #93C5FD;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.shareOddsGrid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.shareOddsBox {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.shareOddsLabel {
+  font-size: 9.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #98A0A6;
+}
+
+.shareOddsValue {
+  font-size: 13px;
+  font-weight: 800;
+  color: #FFE08A;
+  font-variant-numeric: tabular-nums;
+}
+
+.shareOddsValueTeal {
+  font-size: 13px;
+  font-weight: 800;
+  color: #5EEAD4;
+  font-variant-numeric: tabular-nums;
+}
+
+.shareStatsStrip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.shareStatCell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  text-align: center;
+}
+
+.shareStatLabel {
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #98A0A6;
+}
+
+.shareStatVal {
+  font-size: 15px;
+  font-weight: 900;
+  color: #FFFFFF;
+  font-variant-numeric: tabular-nums;
+}
+
+.shareCardFooter {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.shareUrlText {
+  font-size: 11px;
+  font-weight: 700;
+  color: #5EEAD4;
+}
+
+.shareDisclaimer {
+  font-size: 9.5px;
+  color: #7D8994;
+}
+
+.sharePrimaryActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.shareActionPrimary {
+  min-height: 42px;
+  font-size: 13px;
+}
+
+.shareSocialRow {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.shareSocialBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  color: #E6EEF2;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.shareSocialBtn:hover {
+  border-color: rgba(0, 194, 168, 0.5);
+  background: rgba(0, 194, 168, 0.14);
+  color: #FFFFFF;
+}
+
+/* ---------- Luck Stats & Share Responsive ---------- */
+
+@media (max-width: 1100px) {
+  .luckBest10xGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .luckHeader,
+  .luckPanel,
+  .luckSpotlightCard {
+    padding: 13px;
+  }
+
+  .luckShareBtn,
+  .luckSignInBtn {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .luckMetricGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .luckSpotlightGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .luckSpotlightBody {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .luckCardActions,
+  .luckCardActions .cardActionLinks {
+    justify-content: center;
+  }
+
+  .luckBest10xGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .historyRow {
+    gap: 9px;
+    padding: 10px;
+  }
+
+  .shareShowcaseCard {
+    padding: 14px;
+    min-width: 0;
+  }
+
+  .shareCardMain {
+    flex-direction: column;
+    text-align: center;
+    gap: 12px;
+  }
+
+  .shareCardMetaCol {
+    align-items: center;
+  }
+
+  .shareBadgeRow {
+    justify-content: center;
+  }
+
+  .shareOddsGrid {
+    width: 100%;
+  }
+
+  .shareStatsStrip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sharePrimaryActions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
