@@ -7,7 +7,13 @@ import {
 } from '../../../src/lib/pack-opener/constants.mjs';
 import { selectWalkoutCard } from '../../../src/lib/pack-opener/engine.mjs';
 import { lockBodyScroll } from './modal-scroll-lock';
-import { PackCardArt } from './PackCardArt';
+import {
+  MotionOffIcon,
+  MotionOnIcon,
+  PackCardArt,
+  SoundOffIcon,
+  SoundOnIcon
+} from './PackCardArt';
 import styles from './PackOpener.module.css';
 
 const FOCUSABLE_SELECTOR = [
@@ -502,21 +508,25 @@ export default function PackRevealModal({
           <div className={styles.revealToolbar}>
             <button
               type="button"
-              className={styles.revealToolBtn}
+              className={`${styles.revealToolBtn} ${styles.revealToolIconBtn}`}
               aria-pressed={!soundMuted}
+              aria-label={soundMuted ? 'Sound off (click to unmute)' : 'Sound on (click to mute)'}
+              title={soundMuted ? 'Sound: Off' : 'Sound: On'}
               onClick={() => {
                 if (typeof onToggleSound === 'function') onToggleSound();
               }}
             >
-              {soundMuted ? 'Muted' : 'Sound On'}
+              {soundMuted ? <SoundOffIcon size={17} /> : <SoundOnIcon size={17} />}
             </button>
             <button
               type="button"
-              className={styles.revealToolBtn}
+              className={`${styles.revealToolBtn} ${styles.revealToolIconBtn}`}
               aria-pressed={animationsEnabled}
+              aria-label={animationsEnabled ? 'Animations on (click to disable)' : 'Animations off (click to enable)'}
+              title={animationsEnabled ? 'Animations: On' : 'Animations: Off'}
               onClick={handleToggleAnimationsClick}
             >
-              Anim {animationsEnabled ? 'On' : 'Off'}
+              {animationsEnabled ? <MotionOnIcon size={17} /> : <MotionOffIcon size={17} />}
             </button>
             {!isSummary ? (
               <button

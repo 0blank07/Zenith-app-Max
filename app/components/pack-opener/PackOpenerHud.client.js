@@ -8,7 +8,17 @@ import {
   WELCOME_VOUCHERS
 } from '../../../src/lib/pack-opener/constants.mjs';
 import { getNextUtcResetIso } from '../../../src/lib/pack-opener/wallet.mjs';
-import { CollectionIcon } from './PackCardArt';
+import {
+  CollectionIcon,
+  HapticsOffIcon,
+  HapticsOnIcon,
+  InfoIcon,
+  MotionOffIcon,
+  MotionOnIcon,
+  SoundOffIcon,
+  SoundOnIcon,
+  TicketIcon
+} from './PackCardArt';
 import styles from './PackOpener.module.css';
 
 const UTC_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -130,14 +140,22 @@ export default function PackOpenerHud({
   };
 
   const resetLine = isUnlimited
+    ? 'Unlimited · No limits'
+    : clockState
+      ? (walletFull
+          ? `Full · Spend before ${clockState.resetLabel}`
+          : `+${dailyGrant} in ${clockState.countdown}`)
+      : (walletFull
+          ? `Full · Reset 00:00 UTC`
+          : `+${dailyGrant} at 00:00 UTC`);
+
+  const resetTitle = isUnlimited
     ? 'Unlimited tester account · No voucher or daily pick limits'
     : clockState
       ? (walletFull
           ? `Wallet full (${maxVouchers}/${maxVouchers}) · Spend before ${clockState.resetLabel} to claim +${dailyGrant}`
-          : `Next +${dailyGrant} in ${clockState.countdown} · ${clockState.resetLabel}`)
-      : (walletFull
-          ? `Wallet full (${maxVouchers}/${maxVouchers}) · Spend before 00:00 UTC to claim +${dailyGrant}`
-          : `Next +${dailyGrant} in --:--:-- · 00:00 UTC`);
+          : `Next +${dailyGrant} vouchers in ${clockState.countdown} (${clockState.resetLabel})`)
+      : 'Daily vouchers reset at 00:00 UTC';
 
   return (
     <section
@@ -147,30 +165,14 @@ export default function PackOpenerHud({
     >
       <div className={styles.hudResources}>
         <div className={styles.hudPillWrap}>
-          <div className={`${styles.voucherPill} ${walletFull ? styles.voucherPillFull : ''}`}>
+          <div
+            className={`${styles.voucherPill} ${walletFull ? styles.voucherPillFull : ''}`}
+            title={resetTitle}
+          >
             <div className={styles.voucherTopRow}>
-              <svg
-                className={styles.voucherIcon}
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z" />
-                <path d="M13 5v2" />
-                <path d="M13 17v2" />
-                <path d="M13 11v2" />
-              </svg>
+              <TicketIcon className={styles.voucherIcon} size={15} />
               <span className={styles.voucherCount}>
                 {isUnlimited ? '∞' : `${balance}/${maxVouchers}`}
-              </span>
-              <span className={styles.collectionPillLabel}>
-                {isUnlimited ? 'Unlimited' : 'Vouchers'}
               </span>
             </div>
             <div className={styles.voucherResetLine} aria-live="off">
@@ -183,11 +185,12 @@ export default function PackOpenerHud({
             type="button"
             className={styles.infoBtn}
             aria-label="Voucher rules info"
+            title="Voucher rules"
             aria-expanded={openPopover === 'vouchers'}
             aria-controls={voucherPopoverId}
             onClick={() => togglePopover('vouchers')}
           >
-            i
+            <InfoIcon size={15} />
           </button>
 
           {openPopover === 'vouchers' ? (
@@ -223,16 +226,17 @@ export default function PackOpenerHud({
           <button
             type="button"
             className={styles.collectionPillBtn}
+            aria-label={`Open My Collection (${activeInventoryCount} of ${maxInventoryItems})`}
+            title={`My Collection (${activeInventoryCount}/${maxInventoryItems})`}
             onClick={() => {
               if (typeof onMenuClick === 'function') onMenuClick();
               if (typeof onOpenCollection === 'function') onOpenCollection();
             }}
           >
-            <CollectionIcon className={styles.collectionPillIcon} size={17} />
-            <span>
+            <CollectionIcon className={styles.collectionPillIcon} size={16} />
+            <span className={styles.collectionPillCount}>
               {activeInventoryCount}/{maxInventoryItems}
             </span>
-            <span className={styles.collectionPillLabel}>Collection</span>
           </button>
 
           <button
@@ -240,11 +244,12 @@ export default function PackOpenerHud({
             type="button"
             className={styles.infoBtn}
             aria-label="Collection limit info"
+            title="Collection rules"
             aria-expanded={openPopover === 'collection'}
             aria-controls={collectionPopoverId}
             onClick={() => togglePopover('collection')}
           >
-            i
+            <InfoIcon size={15} />
           </button>
 
           {openPopover === 'collection' ? (
@@ -275,43 +280,46 @@ export default function PackOpenerHud({
         </div>
       </div>
 
-      <div className={styles.hudToggles} role="group" aria-label="Experience settings">
+      <div className={styles.iconToggleGroup} role="group" aria-label="Experience settings">
         <button
           type="button"
-          className={styles.toggleBtn}
+          className={styles.iconToggleBtn}
           aria-pressed={!soundMuted}
+          aria-label={soundMuted ? 'Sound off (click to unmute)' : 'Sound on (click to mute)'}
+          title={soundMuted ? 'Sound: Off' : 'Sound: On'}
           onClick={() => {
             if (typeof onToggleSound === 'function') onToggleSound();
           }}
         >
-          <span>Sound</span>
-          <span className={styles.toggleState}>{soundMuted ? 'Off' : 'On'}</span>
+          {soundMuted ? <SoundOffIcon size={17} /> : <SoundOnIcon size={17} />}
         </button>
 
         <button
           type="button"
-          className={styles.toggleBtn}
+          className={styles.iconToggleBtn}
           aria-pressed={animationsEnabled}
+          aria-label={animationsEnabled ? 'Animations on (click to disable)' : 'Animations off (click to enable)'}
+          title={animationsEnabled ? 'Animations: On' : 'Animations: Off'}
           onClick={() => {
             if (typeof onMenuClick === 'function') onMenuClick();
             if (typeof onToggleAnimations === 'function') onToggleAnimations();
           }}
         >
-          <span>Animations</span>
-          <span className={styles.toggleState}>{animationsEnabled ? 'On' : 'Off'}</span>
+          {animationsEnabled ? <MotionOnIcon size={17} /> : <MotionOffIcon size={17} />}
         </button>
 
         <button
           type="button"
-          className={styles.toggleBtn}
+          className={styles.iconToggleBtn}
           aria-pressed={hapticsEnabled}
+          aria-label={hapticsEnabled ? 'Haptics on (click to disable)' : 'Haptics off (click to enable)'}
+          title={hapticsEnabled ? 'Haptics: On' : 'Haptics: Off'}
           onClick={() => {
             if (typeof onMenuClick === 'function') onMenuClick();
             if (typeof onToggleHaptics === 'function') onToggleHaptics();
           }}
         >
-          <span>Haptics</span>
-          <span className={styles.toggleState}>{hapticsEnabled ? 'On' : 'Off'}</span>
+          {hapticsEnabled ? <HapticsOnIcon size={17} /> : <HapticsOffIcon size={17} />}
         </button>
       </div>
     </section>

@@ -8,7 +8,12 @@ import {
   getSourceBadgeMeta
 } from '../../../src/lib/pack-opener/constants.mjs';
 import { computePoolOddsBreakdown } from '../../../src/lib/pack-opener/odds.mjs';
-import { PackCardArt } from './PackCardArt';
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  PackCardArt,
+  TicketIcon
+} from './PackCardArt';
 import styles from './PackOpener.module.css';
 
 const UTC_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -366,10 +371,20 @@ export default function DraftsTab({
     setHeroIndex((prev) => (prev + delta + heroSlides.length) % heroSlides.length);
   };
 
+  const jumpToPoolRewards = (poolKey) => {
+    if (typeof onMenuClick === 'function') onMenuClick();
+    setInfoTab('rewards');
+    setPoolFilter(poolKey);
+    const el = document.getElementById('draft-rewards-panel');
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  };
+
   return (
-    <div className={styles.draftsLayout}>
-      {/* Left rail: view tabs & scrollable draft list */}
-      <aside className={styles.eventRail} aria-label="Draft events">
+    <div className={styles.draftsShell}>
+      {/* Compact top selector strip: Schedule tabs + horizontal draft pills */}
+      <div className={styles.draftSelectorBar} aria-label="Draft events">
         <div role="tablist" aria-label="Draft schedule filter" className={styles.viewTabs}>
           {VIEW_ITEMS.map((item, idx) => {
             const count = Array.isArray(eventsByView?.[item.key]) ? eventsByView[item.key].length : 0;
@@ -390,533 +405,527 @@ export default function DraftsTab({
                 }}
               >
                 <span>{item.label}</span>
-                <span>({count})</span>
+                <span className={styles.viewTabCount}>{count}</span>
               </button>
             );
           })}
         </div>
 
-        <ul className={styles.eventList} aria-label={`${selectedView} draft events`}>
+        <ul className={styles.eventPillList} aria-label={`${selectedView} draft events`}>
           {currentList.length === 0 ? (
-            <li className={styles.emptyBox}>
-              No {selectedView} drafts right now. Check another schedule tab.
+            <li className={styles.eventPillEmpty}>
+              No {selectedView} drafts right now.
             </li>
           ) : (
             currentList.map((evt) => {
               const isSelected = selectedEvent?.slug === evt.slug;
-              const meta = getSourceBadgeMeta(evt.source);
-              const counts = evt.poolCounts || { A: 0, B: 0, C: 0 };
               return (
-                <li key={evt.id || evt.slug} className={styles.eventListItem}>
+                <li key={evt.id || evt.slug} className={styles.eventPillItem}>
                   <button
                     type="button"
                     aria-current={isSelected ? 'true' : undefined}
-                    className={`${styles.eventCard} ${isSelected ? styles.eventCardSelected : ''}`}
+                    className={`${styles.eventPillBtn} ${isSelected ? styles.eventPillSelected : ''}`}
                     onClick={() => {
                       if (typeof onMenuClick === 'function') onMenuClick();
                       onSelectEvent(evt.slug);
                     }}
                   >
-                    <div className={styles.eventCardTop}>
-                      <span className={styles.eventCardName}>{evt.name}</span>
-                      {evt.draftLetter ? (
-                        <span className={styles.draftLetterTag}>
-                          {evt.draftLetter === 'SPECIAL' ? 'Special' : `Draft ${evt.draftLetter}`}
-                        </span>
-                      ) : null}
-                    </div>
-
-                    <div className={styles.badgeRow}>
-                      <span className={`${styles.sourceBadge} ${getSourceBadgeClass(meta.key)}`}>
-                        {meta.label}
+                    <span className={styles.eventPillName}>{evt.name}</span>
+                    {evt.draftLetter ? (
+                      <span className={styles.draftLetterTag}>
+                        {evt.draftLetter === 'SPECIAL' ? 'Special' : `Draft ${evt.draftLetter}`}
                       </span>
-                      {evt.status === 'paused' ? (
-                        <span className={styles.statusPaused}>Paused</span>
-                      ) : null}
-                      {evt.status === 'archived' ? (
-                        <span className={styles.statusMuted}>Ended</span>
-                      ) : null}
-                    </div>
-
-                    <div
-                      className={styles.eventDates}
-                      title={formatDateRangeTooltip(evt.startAt, evt.expiresAt)}
-                    >
-                      {formatDateRangeLabel(evt.startAt, evt.expiresAt)}
-                    </div>
-
-                    <div className={styles.poolCountChips}>
-                      <span className={`${styles.poolCountChip} ${styles.poolChipA}`}>Pool A · {counts.A}</span>
-                      <span className={`${styles.poolCountChip} ${styles.poolChipB}`}>Pool B · {counts.B}</span>
-                      <span className={`${styles.poolCountChip} ${styles.poolChipC}`}>Pool C · {counts.C}</span>
-                    </div>
+                    ) : null}
+                    {evt.status === 'paused' ? (
+                      <span className={styles.statusPaused}>Paused</span>
+                    ) : null}
+                    {evt.status === 'archived' ? (
+                      <span className={styles.statusMuted}>Ended</span>
+                    ) : null}
                   </button>
                 </li>
               );
             })
           )}
         </ul>
-      </aside>
+      </div>
 
-      {/* Center stage: header, disclaimers, paused notice, 3-card hero carousel */}
-      <section className={styles.stagePanel} aria-label="Selected draft preview">
-        {!selectedEvent ? (
-          <div className={styles.emptyBox}>
-            No drafts are available in this view yet. Events published in Admin will appear here automatically.
-          </div>
-        ) : (
-          <>
-            <div className={styles.stageHeader}>
-              <div className={styles.stageTitleRow}>
-                <h2 className={styles.stageTitle}>{selectedEvent.name}</h2>
-                <div className={styles.badgeRow}>
-                  <span className={`${styles.sourceBadge} ${getSourceBadgeClass(sourceMeta.key)}`}>
-                    {sourceMeta.label}
-                  </span>
-                  {selectedEvent.draftLetter ? (
-                    <span className={styles.draftLetterTag}>
-                      {selectedEvent.draftLetter === 'SPECIAL' ? 'Special' : `Draft ${selectedEvent.draftLetter}`}
+      {!selectedEvent ? (
+        <div className={styles.emptyBox}>
+          No drafts are available in this view yet. Events published in Admin will appear here automatically.
+        </div>
+      ) : (
+        <>
+          {/* Clean 2-column main workbench: Hero Stage + Sticky Action Dock */}
+          <div className={styles.draftsWorkbench}>
+            <section className={styles.stagePanel} aria-label="Selected draft preview">
+              <div className={styles.stageHeader}>
+                <div className={styles.stageTitleRow}>
+                  <div className={styles.stageTitleWrap}>
+                    <h2 className={styles.stageTitle}>{selectedEvent.name}</h2>
+                    {selectedEvent.draftLetter ? (
+                      <span className={styles.draftLetterTag}>
+                        {selectedEvent.draftLetter === 'SPECIAL' ? 'Special' : `Draft ${selectedEvent.draftLetter}`}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className={styles.badgeRow}>
+                    <span className={`${styles.sourceBadge} ${getSourceBadgeClass(sourceMeta.key)}`}>
+                      {sourceMeta.label}
                     </span>
+                    <span
+                      className={styles.eventDates}
+                      title={formatDateRangeTooltip(selectedEvent.startAt, selectedEvent.expiresAt)}
+                    >
+                      {formatDateRangeLabel(selectedEvent.startAt, selectedEvent.expiresAt)}
+                    </span>
+                  </div>
+                </div>
+
+                {selectedEvent.status === 'paused' ? (
+                  <div className={styles.pausedBanner} role="status">
+                    {PAUSED_BANNER_COPY}
+                    {selectedEvent.pauseReason ? (
+                      <p className={styles.pausedReason}>Note: {selectedEvent.pauseReason}</p>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+
+              <div className={styles.carouselShell} aria-label="Featured pool carousel">
+                <div className={styles.carouselTopRow}>
+                  <div className={styles.carouselTitleGroup}>
+                    <span className={styles.carouselPoolTitle}>
+                      {activeSlide.title}
+                    </span>
+                    <span className={styles.carouselPoolRange}>
+                      {activeSlide.range} · {activeSlide.count} card{activeSlide.count === 1 ? '' : 's'}
+                    </span>
+                  </div>
+                  <div className={styles.carouselControls}>
+                    <button
+                      type="button"
+                      className={styles.carouselArrow}
+                      aria-label="Previous featured pool"
+                      onClick={() => cycleSlide(-1)}
+                    >
+                      <ChevronLeftIcon size={17} />
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.carouselArrow}
+                      aria-label="Next featured pool"
+                      onClick={() => cycleSlide(1)}
+                    >
+                      <ChevronRightIcon size={17} />
+                    </button>
+                  </div>
+                </div>
+
+                <div className={styles.carouselStage}>
+                  {activeSlide.key !== 'C' && activeSlide.players.length > 0 ? (
+                    <div
+                      className={styles.heroSlideRow}
+                      data-count={activeSlide.players.length}
+                    >
+                      {activeSlide.players.map((entry, idx) => (
+                        <div
+                          key={String(entry.playerId || `${activeSlide.key}-${idx}`)}
+                          className={`${styles.heroSlide} ${styles.heroSlideActive}`}
+                        >
+                          <PackCardArt
+                            snapshot={entry.cardSnapshot}
+                            size="lg"
+                            poolLabel={activeSlide.key}
+                          />
+                          <span className={styles.heroSlideTitle}>
+                            {entry.cardSnapshot?.name || entry.name || `Pool ${activeSlide.key}`}
+                          </span>
+                          <span className={styles.heroSlideSub}>
+                            {entry.ovr || entry.cardSnapshot?.ovr || '--'} {entry.position || entry.cardSnapshot?.position || ''}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className={`${styles.heroSlide} ${styles.heroSlideActive} ${styles.heroSlideRange}`}>
+                      <div className={styles.rangeCard}>
+                        <span className={styles.rangeCardPoolLabel}>Pool {activeSlide.key}</span>
+                        <span className={styles.rangeCardOvr}>
+                          {getOvrRange(groupedPlayers[activeSlide.key]) || 'Pool'}
+                        </span>
+                        <span className={styles.rangeCardCount}>{activeSlide.count} Players</span>
+                      </div>
+                      <span className={styles.heroSlideTitle}>Pool {activeSlide.key}</span>
+                      <span className={styles.heroSlideSub}>{activeSlide.count} players · {activeSlide.range}</span>
+                    </div>
+                  )}
+                </div>
+
+                <div className={styles.carouselDots} role="group" aria-label="Choose featured pool slide">
+                  {heroSlides.map((slide, idx) => (
+                    <button
+                      key={slide.key}
+                      type="button"
+                      className={styles.dotBtn}
+                      aria-label={`Show Pool ${slide.key}`}
+                      aria-current={idx === heroIndex ? 'true' : undefined}
+                      onClick={() => {
+                        if (typeof onMenuClick === 'function') onMenuClick();
+                        setHeroIndex(idx);
+                      }}
+                    >
+                      <span className={styles.dotPip} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            {/* Right panel: Pity bars, Open ×1 / Open ×10, quick clickable Pool Odds */}
+            <aside className={styles.actionPanel} aria-label="Pity progress and pack actions">
+              <div className={styles.pitySection}>
+                <h3 className={styles.pityHeading}>Guarantee Progress</h3>
+
+                <div className={styles.pityRow}>
+                  <div className={styles.pityLabelRow}>
+                    <span>Pool B or higher</span>
+                    <span className={`${styles.pityCount} ${styles.pityCountBlue}`}>
+                      {pityBLeft} left
+                    </span>
+                  </div>
+                  <div
+                    className={styles.pityTrack}
+                    role="progressbar"
+                    aria-label="Pool B or higher pity progress"
+                    aria-valuemin={0}
+                    aria-valuemax={guaranteeB}
+                    aria-valuenow={guaranteeB - pityBLeft}
+                  >
+                    <div className={styles.pityFillB} style={{ width: `${pityBProgress}%` }} />
+                  </div>
+                  {pityBLeft === 1 ? (
+                    <span className={styles.pityHint}>Guaranteed Pool B+ next pull</span>
+                  ) : null}
+                </div>
+
+                <div className={styles.pityRow}>
+                  <div className={styles.pityLabelRow}>
+                    <span>Pool A</span>
+                    <span className={`${styles.pityCount} ${styles.pityCountGold}`}>
+                      {pityALeft} left
+                    </span>
+                  </div>
+                  <div
+                    className={styles.pityTrack}
+                    role="progressbar"
+                    aria-label="Pool A pity progress"
+                    aria-valuemin={0}
+                    aria-valuemax={guaranteeA}
+                    aria-valuenow={guaranteeA - pityALeft}
+                  >
+                    <div className={styles.pityFillA} style={{ width: `${pityAProgress}%` }} />
+                  </div>
+                  {pityALeft === 1 ? (
+                    <span className={styles.pityHint}>Guaranteed Pool A next pull</span>
                   ) : null}
                 </div>
               </div>
 
-              <div
-                className={styles.eventDates}
-                title={formatDateRangeTooltip(selectedEvent.startAt, selectedEvent.expiresAt)}
-              >
-                Schedule: {formatDateRangeLabel(selectedEvent.startAt, selectedEvent.expiresAt)} (UTC) · Pool A {poolCounts.A} · Pool B {poolCounts.B} · Pool C {poolCounts.C}
+              <div className={styles.openCtaBar}>
+                <div className={styles.openBtnGrid}>
+                  <button
+                    type="button"
+                    className={styles.openBtn}
+                    disabled={open1State.disabled || isOpening}
+                    onClick={() => {
+                      if (typeof onMenuClick === 'function') onMenuClick();
+                      if (typeof onOpenPacks === 'function' && selectedEvent) {
+                        onOpenPacks(selectedEvent, 1);
+                      }
+                    }}
+                  >
+                    <span>{isOpening ? 'Opening…' : 'Open ×1'}</span>
+                    <span className={styles.openBtnCost}>
+                      <TicketIcon size={12} /> 1
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`${styles.openBtn} ${styles.openBtnPrimary}`}
+                    disabled={open10State.disabled || isOpening}
+                    onClick={() => {
+                      if (typeof onMenuClick === 'function') onMenuClick();
+                      if (typeof onOpenPacks === 'function' && selectedEvent) {
+                        onOpenPacks(selectedEvent, 10);
+                      }
+                    }}
+                  >
+                    <span>{isOpening ? 'Opening…' : 'Open ×10'}</span>
+                    <span className={styles.openBtnCost}>
+                      <TicketIcon size={12} /> 10
+                    </span>
+                  </button>
+                </div>
+
+                {combinedDisableReason ? (
+                  <p className={styles.openReason}>{combinedDisableReason}</p>
+                ) : null}
+                {openError ? (
+                  <p className={styles.openError} role="alert">{openError}</p>
+                ) : null}
               </div>
 
-              <p className={styles.disclaimer}>
-                Fan-made simulation tool by ZenithFCM. Not affiliated with, endorsed by, or connected to EA Sports or FC Mobile.
-              </p>
+              {/* Compact clickable pool summary */}
+              <div className={styles.poolQuickList} aria-label="Pool breakdown">
+                {(['A', 'B', 'C']).map((poolKey) => {
+                  const pool = oddsBreakdown?.pools?.[poolKey] || null;
+                  const count = pool ? pool.count : poolCounts[poolKey];
+                  const basePct = pool
+                    ? formatPct(pool.baseOddsPct)
+                    : (activeRev
+                        ? formatPct(((poolKey === 'A' ? activeRev.probAPpm : poolKey === 'B' ? activeRev.probBPpm : activeRev.probCPpm) || 0) / 10000)
+                        : '—');
+                  const estPct = pool ? formatPct(pool.effectiveOddsPct) : null;
+                  return (
+                    <button
+                      key={poolKey}
+                      type="button"
+                      className={styles.poolQuickRow}
+                      onClick={() => jumpToPoolRewards(poolKey)}
+                    >
+                      <span className={`${styles.poolCountChip} ${poolKey === 'A' ? styles.poolChipA : poolKey === 'B' ? styles.poolChipB : styles.poolChipC}`}>
+                        Pool {poolKey}
+                      </span>
+                      <span className={styles.poolQuickCount}>{count} card{count === 1 ? '' : 's'}</span>
+                      <span className={styles.poolQuickOdds}>
+                        {basePct}
+                        {estPct ? <span className={styles.poolQuickEst}> ({estPct} est)</span> : null}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </aside>
+          </div>
 
-              {selectedEvent.status === 'paused' ? (
-                <div className={styles.pausedBanner} role="status">
-                  {PAUSED_BANNER_COPY}
-                  {selectedEvent.pauseReason ? (
-                    <p className={styles.pausedReason}>Note: {selectedEvent.pauseReason}</p>
-                  ) : null}
+          {/* Full-width Rewards & Probability drawer */}
+          <section
+            id="draft-rewards-panel"
+            className={styles.rewardsDrawer}
+            aria-label="Rewards and drop probabilities"
+          >
+            <div className={styles.rewardsDrawerHeader}>
+              <div role="tablist" aria-label="Rewards and drop probabilities" className={styles.infoTabs}>
+                <button
+                  type="button"
+                  role="tab"
+                  id="draft-info-rewards"
+                  aria-selected={infoTab === 'rewards'}
+                  tabIndex={infoTab === 'rewards' ? 0 : -1}
+                  className={styles.infoTabBtn}
+                  onKeyDown={handleInfoTabKeyDown}
+                  onClick={() => {
+                    if (typeof onMenuClick === 'function') onMenuClick();
+                    setInfoTab('rewards');
+                  }}
+                >
+                  Rewards ({players.length})
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  id="draft-info-probability"
+                  aria-selected={infoTab === 'probability'}
+                  tabIndex={infoTab === 'probability' ? 0 : -1}
+                  className={styles.infoTabBtn}
+                  onKeyDown={handleInfoTabKeyDown}
+                  onClick={() => {
+                    if (typeof onMenuClick === 'function') onMenuClick();
+                    setInfoTab('probability');
+                  }}
+                >
+                  Odds
+                </button>
+              </div>
+
+              {infoTab === 'rewards' && matchedDetail ? (
+                <div className={styles.poolFilterRow} role="group" aria-label="Filter rewards by pool">
+                  {(['ALL', 'A', 'B', 'C']).map((key) => {
+                    const count = key === 'ALL' ? players.length : groupedPlayers[key].length;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        className={styles.filterChip}
+                        aria-pressed={poolFilter === key}
+                        onClick={() => {
+                          if (typeof onMenuClick === 'function') onMenuClick();
+                          setPoolFilter(key);
+                        }}
+                      >
+                        {key === 'ALL' ? `All (${count})` : `Pool ${key} (${count})`}
+                      </button>
+                    );
+                  })}
                 </div>
               ) : null}
             </div>
 
-            <div className={styles.carouselShell} aria-label="Featured pool carousel">
-              <div className={styles.carouselTopRow}>
-                <span className={styles.carouselPoolTitle}>
-                  {activeSlide.title} · {activeSlide.range}
-                </span>
-                <div className={styles.carouselControls}>
-                  <button
-                    type="button"
-                    className={styles.carouselArrow}
-                    aria-label="Previous featured pool"
-                    onClick={() => cycleSlide(-1)}
-                  >
-                    ‹
+            {eventDetailLoading && !matchedDetail ? (
+              <div className={styles.emptyBox}>Loading pool rewards and exact odds…</div>
+            ) : eventDetailError && !matchedDetail ? (
+              <div className={styles.emptyBox}>
+                <div>{eventDetailError}</div>
+                {typeof onRetryDetail === 'function' ? (
+                  <button type="button" className={styles.retryBtn} onClick={onRetryDetail}>
+                    Retry
                   </button>
-                  <button
-                    type="button"
-                    className={styles.carouselArrow}
-                    aria-label="Next featured pool"
-                    onClick={() => cycleSlide(1)}
-                  >
-                    ›
-                  </button>
-                </div>
+                ) : null}
               </div>
-
-              <div className={styles.carouselStage}>
-                {activeSlide.key !== 'C' && activeSlide.players.length > 0 ? (
-                  <div className={styles.heroSlideRow}>
-                    {activeSlide.players.map((entry, idx) => (
-                      <div
-                        key={String(entry.playerId || `${activeSlide.key}-${idx}`)}
-                        className={`${styles.heroSlide} ${styles.heroSlideActive}`}
-                      >
-                        <PackCardArt
-                          snapshot={entry.cardSnapshot}
-                          size="lg"
-                          poolLabel={activeSlide.key}
-                        />
-                        <span className={styles.heroSlideTitle}>
-                          {entry.cardSnapshot?.name || entry.name || `Pool ${activeSlide.key}`}
-                        </span>
-                        <span className={styles.heroSlideSub}>
-                          {entry.ovr || entry.cardSnapshot?.ovr || '--'} {entry.position || entry.cardSnapshot?.position || ''}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
+            ) : infoTab === 'rewards' ? (
+              <div role="tabpanel" aria-labelledby="draft-info-rewards" className={styles.rewardsDrawerBody}>
+                {filteredRewards.length === 0 ? (
+                  <div className={styles.emptyBox}>No reward cards published for this selection yet.</div>
                 ) : (
-                  <div className={`${styles.heroSlide} ${styles.heroSlideActive} ${styles.heroSlideRange}`}>
-                    <div className={styles.rangeCard}>
-                      <span className={styles.rangeCardPoolLabel}>Pool {activeSlide.key}</span>
-                      <span className={styles.rangeCardOvr}>
-                        {getOvrRange(groupedPlayers[activeSlide.key]) || 'Pool'}
-                      </span>
-                      <span className={styles.rangeCardCount}>{activeSlide.count} Players</span>
-                    </div>
-                    <span className={styles.heroSlideTitle}>Pool {activeSlide.key}</span>
-                    <span className={styles.heroSlideSub}>{activeSlide.count} players · {activeSlide.range}</span>
+                  <div className={styles.rewardGrid}>
+                    {filteredRewards.map((row) => {
+                      const snap = row.cardSnapshot || {};
+                      return (
+                        <div key={`${row.pool}-${row.playerId}`} className={styles.rewardCard}>
+                          <PackCardArt snapshot={snap} size="md" poolLabel={row.pool} />
+                          <span className={styles.rewardName} title={snap.name || row.playerId}>
+                            {snap.name || row.playerId}
+                          </span>
+                          <span className={styles.rewardMeta}>
+                            {row.ovr} {row.position || snap.position || ''}
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
-
-              <div className={styles.carouselDots} role="group" aria-label="Choose featured pool slide">
-                {heroSlides.map((slide, idx) => (
-                  <button
-                    key={slide.key}
-                    type="button"
-                    className={styles.dotBtn}
-                    aria-label={`Show Pool ${slide.key}`}
-                    aria-current={idx === heroIndex ? 'true' : undefined}
-                    onClick={() => {
-                      if (typeof onMenuClick === 'function') onMenuClick();
-                      setHeroIndex(idx);
-                    }}
-                  >
-                    <span className={styles.dotPip} />
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {oddsBreakdown ? (
-              <div className={styles.stageMetaGrid}>
-                {(['A', 'B', 'C']).map((poolKey) => {
-                  const pool = oddsBreakdown.pools[poolKey];
-                  return (
-                    <div key={poolKey} className={styles.stageStatBox}>
-                      <span className={styles.stageStatLabel}>Pool {poolKey} · {pool.count} cards</span>
-                      <span className={styles.stageStatValue}>{formatPct(pool.baseOddsPct)} Base</span>
-                      <span className={styles.stageStatSub}>{formatPct(pool.effectiveOddsPct)} Est. w/ pity</span>
-                    </div>
-                  );
-                })}
-              </div>
             ) : (
-              <div className={styles.stageMetaGrid}>
-                <div className={styles.stageStatBox}>
-                  <span className={styles.stageStatLabel}>Pool A</span>
-                  <span className={styles.stageStatValue}>{poolCounts.A} players</span>
-                  <span className={styles.stageStatSub}>
-                    {activeRev ? `${formatPct((activeRev.probAPpm || 0) / 10000)} base` : 'Loading odds'}
-                  </span>
-                </div>
-                <div className={styles.stageStatBox}>
-                  <span className={styles.stageStatLabel}>Pool B</span>
-                  <span className={styles.stageStatValue}>{poolCounts.B} players</span>
-                  <span className={styles.stageStatSub}>
-                    {activeRev ? `${formatPct((activeRev.probBPpm || 0) / 10000)} base` : 'Loading odds'}
-                  </span>
-                </div>
-                <div className={styles.stageStatBox}>
-                  <span className={styles.stageStatLabel}>Pool C</span>
-                  <span className={styles.stageStatValue}>{poolCounts.C} players</span>
-                  <span className={styles.stageStatSub}>
-                    {activeRev ? `${formatPct((activeRev.probCPpm || 0) / 10000)} base` : 'Loading odds'}
-                  </span>
-                </div>
-              </div>
-            )}
-          </>
-        )}
-      </section>
+              <div role="tabpanel" aria-labelledby="draft-info-probability" className={styles.rewardsDrawerBody}>
+                {!oddsBreakdown ? (
+                  <div className={styles.emptyBox}>
+                    Full dual-odds breakdown will appear once all three pools (A, B, and C) are published.
+                  </div>
+                ) : (
+                  <>
+                    <p className={styles.oddsNote}>
+                      <strong>Base %</strong> is the single-pull raw chance.{' '}
+                      <strong>Est. Long-Run %</strong> includes the Pool B ({guaranteeB}) and Pool A ({guaranteeA}) pity guarantees over many pulls.
+                    </p>
 
-      {/* Right panel: Pity bars, Rewards/Probability toggle, Open ×1 / Open ×10 */}
-      <aside className={styles.actionPanel} aria-label="Pity progress, odds, and pack actions">
-        <div className={styles.pitySection}>
-          <h3 className={styles.pityHeading}>Draft Pity Progress</h3>
-
-          <div className={styles.pityRow}>
-            <div className={styles.pityLabelRow}>
-              <span>Pool B or higher</span>
-              <span className={`${styles.pityCount} ${styles.pityCountBlue}`}>
-                {pityBLeft} left
-              </span>
-            </div>
-            <div
-              className={styles.pityTrack}
-              role="progressbar"
-              aria-label="Pool B or higher pity progress"
-              aria-valuemin={0}
-              aria-valuemax={guaranteeB}
-              aria-valuenow={guaranteeB - pityBLeft}
-            >
-              <div className={styles.pityFillB} style={{ width: `${pityBProgress}%` }} />
-            </div>
-            {pityBLeft === 1 ? (
-              <span className={styles.pityHint}>Guaranteed Pool B or higher on next pull!</span>
-            ) : null}
-          </div>
-
-          <div className={styles.pityRow}>
-            <div className={styles.pityLabelRow}>
-              <span>Pool A</span>
-              <span className={`${styles.pityCount} ${styles.pityCountGold}`}>
-                {pityALeft} left
-              </span>
-            </div>
-            <div
-              className={styles.pityTrack}
-              role="progressbar"
-              aria-label="Pool A pity progress"
-              aria-valuemin={0}
-              aria-valuemax={guaranteeA}
-              aria-valuenow={guaranteeA - pityALeft}
-            >
-              <div className={styles.pityFillA} style={{ width: `${pityAProgress}%` }} />
-            </div>
-            {pityALeft === 1 ? (
-              <span className={styles.pityHint}>Guaranteed Pool A on next pull!</span>
-            ) : null}
-          </div>
-        </div>
-
-        <div className={styles.openCtaBar}>
-          <div className={styles.openBtnGrid}>
-            <button
-              type="button"
-              className={styles.openBtn}
-              disabled={open1State.disabled || isOpening}
-              onClick={() => {
-                if (typeof onMenuClick === 'function') onMenuClick();
-                if (typeof onOpenPacks === 'function' && selectedEvent) {
-                  onOpenPacks(selectedEvent, 1);
-                }
-              }}
-            >
-              <span>{isOpening ? 'Opening…' : 'Open ×1'}</span>
-              <span className={styles.openBtnCost}>1 voucher</span>
-            </button>
-
-            <button
-              type="button"
-              className={`${styles.openBtn} ${styles.openBtnPrimary}`}
-              disabled={open10State.disabled || isOpening}
-              onClick={() => {
-                if (typeof onMenuClick === 'function') onMenuClick();
-                if (typeof onOpenPacks === 'function' && selectedEvent) {
-                  onOpenPacks(selectedEvent, 10);
-                }
-              }}
-            >
-              <span>{isOpening ? 'Opening…' : 'Open ×10'}</span>
-              <span className={styles.openBtnCost}>10 vouchers</span>
-            </button>
-          </div>
-
-          {combinedDisableReason ? (
-            <p className={styles.openReason}>{combinedDisableReason}</p>
-          ) : null}
-          {openError ? (
-            <p className={styles.openError} role="alert">{openError}</p>
-          ) : null}
-        </div>
-
-        {/* Inline Rewards / Probability toggle */}
-        <div role="tablist" aria-label="Rewards and drop probabilities" className={styles.infoTabs}>
-          <button
-            type="button"
-            role="tab"
-            id="draft-info-rewards"
-            aria-selected={infoTab === 'rewards'}
-            tabIndex={infoTab === 'rewards' ? 0 : -1}
-            className={styles.infoTabBtn}
-            onKeyDown={handleInfoTabKeyDown}
-            onClick={() => {
-              if (typeof onMenuClick === 'function') onMenuClick();
-              setInfoTab('rewards');
-            }}
-          >
-            Rewards
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="draft-info-probability"
-            aria-selected={infoTab === 'probability'}
-            tabIndex={infoTab === 'probability' ? 0 : -1}
-            className={styles.infoTabBtn}
-            onKeyDown={handleInfoTabKeyDown}
-            onClick={() => {
-              if (typeof onMenuClick === 'function') onMenuClick();
-              setInfoTab('probability');
-            }}
-          >
-            Probability
-          </button>
-        </div>
-
-        {eventDetailLoading && !matchedDetail ? (
-          <div className={styles.emptyBox}>Loading pool rewards and exact odds…</div>
-        ) : eventDetailError && !matchedDetail ? (
-          <div className={styles.emptyBox}>
-            <div>{eventDetailError}</div>
-            {typeof onRetryDetail === 'function' ? (
-              <button type="button" className={styles.retryBtn} onClick={onRetryDetail}>
-                Retry
-              </button>
-            ) : null}
-          </div>
-        ) : infoTab === 'rewards' ? (
-          <div role="tabpanel" aria-labelledby="draft-info-rewards" className={styles.subPanelBody}>
-            <div className={styles.poolFilterRow} role="group" aria-label="Filter rewards by pool">
-              {(['ALL', 'A', 'B', 'C']).map((key) => {
-                const count = key === 'ALL' ? players.length : groupedPlayers[key].length;
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    className={styles.filterChip}
-                    aria-pressed={poolFilter === key}
-                    onClick={() => {
-                      if (typeof onMenuClick === 'function') onMenuClick();
-                      setPoolFilter(key);
-                    }}
-                  >
-                    {key === 'ALL' ? `All (${count})` : `Pool ${key} (${count})`}
-                  </button>
-                );
-              })}
-            </div>
-
-            {filteredRewards.length === 0 ? (
-              <div className={styles.emptyBox}>No reward cards published for this selection yet.</div>
-            ) : (
-              <div className={styles.rewardGrid}>
-                {filteredRewards.map((row) => {
-                  const snap = row.cardSnapshot || {};
-                  return (
-                    <div key={`${row.pool}-${row.playerId}`} className={styles.rewardCard}>
-                      <PackCardArt snapshot={snap} size="sm" poolLabel={row.pool} />
-                      <span className={styles.rewardName} title={snap.name || row.playerId}>
-                        {snap.name || row.playerId}
-                      </span>
-                      <span className={styles.rewardMeta}>
-                        {row.ovr} {row.position || snap.position || ''}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        ) : (
-          <div role="tabpanel" aria-labelledby="draft-info-probability" className={styles.subPanelBody}>
-            {!oddsBreakdown ? (
-              <div className={styles.emptyBox}>
-                Full dual-odds breakdown will appear once all three pools (A, B, and C) are published.
-              </div>
-            ) : (
-              <>
-                <p className={styles.oddsNote}>
-                  <strong>Base %</strong> is the single-pull raw chance.{' '}
-                  <strong>Est. Long-Run %</strong> includes the Pool B ({guaranteeB}) and Pool A ({guaranteeA}) pity guarantees over many pulls.
-                </p>
-
-                <div className={styles.oddsTableWrap}>
-                  <table className={styles.oddsTable}>
-                    <caption>Pool Odds Summary</caption>
-                    <thead>
-                      <tr>
-                        <th scope="col">Pool</th>
-                        <th scope="col" className={styles.numCell}>Cards</th>
-                        <th scope="col" className={styles.numCell}>Base %</th>
-                        <th scope="col" className={styles.numCell}>Est. Long-Run %</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(['A', 'B', 'C']).map((poolKey) => {
-                        const pool = oddsBreakdown.pools[poolKey];
-                        return (
-                          <tr key={poolKey}>
-                            <th scope="row">Pool {poolKey}</th>
-                            <td className={styles.numCell}>{pool.count}</td>
-                            <td className={styles.numCell}>{formatPct(pool.baseOddsPct)}</td>
-                            <td className={`${styles.numCell} ${styles.effectiveCell}`}>
-                              {formatPct(pool.effectiveOddsPct)}
-                            </td>
+                    <div className={styles.oddsTableWrap}>
+                      <table className={styles.oddsTable}>
+                        <caption>Pool Odds Summary</caption>
+                        <thead>
+                          <tr>
+                            <th scope="col">Pool</th>
+                            <th scope="col" className={styles.numCell}>Cards</th>
+                            <th scope="col" className={styles.numCell}>Base %</th>
+                            <th scope="col" className={styles.numCell}>Est. Long-Run %</th>
                           </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-
-                {(['A', 'B', 'C']).map((poolKey) => {
-                  const pool = oddsBreakdown.pools[poolKey];
-                  const poolPlayers = (oddsBreakdown.players || []).filter((p) => p.pool === poolKey);
-                  return (
-                    <details
-                      key={poolKey}
-                      className={styles.oddsDetails}
-                      open={poolKey === 'A'}
-                    >
-                      <summary className={styles.oddsSummary}>
-                        Pool {poolKey} by OVR &amp; Player ({pool.count})
-                      </summary>
-                      <div className={styles.oddsTableWrap} style={{ border: 0, borderRadius: 0 }}>
-                        <table className={styles.oddsTable}>
-                          <thead>
-                            <tr>
-                              <th scope="col">OVR</th>
-                              <th scope="col" className={styles.numCell}>Count</th>
-                              <th scope="col" className={styles.numCell}>Base %</th>
-                              <th scope="col" className={styles.numCell}>Est. %</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {(pool.byOvr || []).map((row) => (
-                              <tr key={`${poolKey}-ovr-${row.ovr}`}>
-                                <th scope="row">{row.ovr}</th>
-                                <td className={styles.numCell}>{row.count}</td>
-                                <td className={styles.numCell}>{formatPct(row.baseOddsPct)}</td>
+                        </thead>
+                        <tbody>
+                          {(['A', 'B', 'C']).map((poolKey) => {
+                            const pool = oddsBreakdown.pools[poolKey];
+                            return (
+                              <tr key={poolKey}>
+                                <th scope="row">Pool {poolKey}</th>
+                                <td className={styles.numCell}>{pool.count}</td>
+                                <td className={styles.numCell}>{formatPct(pool.baseOddsPct)}</td>
                                 <td className={`${styles.numCell} ${styles.effectiveCell}`}>
-                                  {formatPct(row.effectiveOddsPct)}
+                                  {formatPct(pool.effectiveOddsPct)}
                                 </td>
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
 
-                        <table className={styles.oddsTable} style={{ borderTop: '1px solid rgba(255,255,255,0.08)' }}>
-                          <thead>
-                            <tr>
-                              <th scope="col">Player</th>
-                              <th scope="col" className={styles.numCell}>Base %</th>
-                              <th scope="col" className={styles.numCell}>Est. %</th>
-                              <th scope="col" className={styles.numCell}>Est. 1-in</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {poolPlayers.map((p) => {
-                              const fullRow = playerLookup.get(`${p.pool}:${p.playerId}`);
-                              const displayName = fullRow?.cardSnapshot?.name || String(p.playerId);
-                              return (
-                                <tr key={`${p.pool}-p-${p.playerId}`}>
-                                  <td>{displayName} ({p.ovr})</td>
-                                  <td className={styles.numCell}>{formatPct(p.baseOddsPct)}</td>
-                                  <td className={`${styles.numCell} ${styles.effectiveCell}`}>
-                                    {formatPct(p.effectiveOddsPct)}
-                                  </td>
-                                  <td className={styles.numCell}>{formatOneIn(p.oneInEffective)}</td>
+                    {(['A', 'B', 'C']).map((poolKey) => {
+                      const pool = oddsBreakdown.pools[poolKey];
+                      const poolPlayers = (oddsBreakdown.players || []).filter((p) => p.pool === poolKey);
+                      return (
+                        <details
+                          key={poolKey}
+                          className={styles.oddsDetails}
+                          open={poolKey === 'A'}
+                        >
+                          <summary className={styles.oddsSummary}>
+                            Pool {poolKey} by OVR &amp; Player ({pool.count})
+                          </summary>
+                          <div className={styles.oddsTableWrap} style={{ border: 0, borderRadius: 0 }}>
+                            <table className={styles.oddsTable}>
+                              <thead>
+                                <tr>
+                                  <th scope="col">OVR</th>
+                                  <th scope="col" className={styles.numCell}>Count</th>
+                                  <th scope="col" className={styles.numCell}>Base %</th>
+                                  <th scope="col" className={styles.numCell}>Est. %</th>
                                 </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    </details>
-                  );
-                })}
-              </>
+                              </thead>
+                              <tbody>
+                                {(pool.byOvr || []).map((row) => (
+                                  <tr key={`${poolKey}-ovr-${row.ovr}`}>
+                                    <th scope="row">{row.ovr}</th>
+                                    <td className={styles.numCell}>{row.count}</td>
+                                    <td className={styles.numCell}>{formatPct(row.baseOddsPct)}</td>
+                                    <td className={`${styles.numCell} ${styles.effectiveCell}`}>
+                                      {formatPct(row.effectiveOddsPct)}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+
+                            <table className={styles.oddsTable} style={{ borderTop: '1px solid rgba(255,255,255,0.08)' }}>
+                              <thead>
+                                <tr>
+                                  <th scope="col">Player</th>
+                                  <th scope="col" className={styles.numCell}>Base %</th>
+                                  <th scope="col" className={styles.numCell}>Est. %</th>
+                                  <th scope="col" className={styles.numCell}>Est. 1-in</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {poolPlayers.map((p) => {
+                                  const fullRow = playerLookup.get(`${p.pool}:${p.playerId}`);
+                                  const displayName = fullRow?.cardSnapshot?.name || String(p.playerId);
+                                  return (
+                                    <tr key={`${p.pool}-p-${p.playerId}`}>
+                                      <td>{displayName} ({p.ovr})</td>
+                                      <td className={styles.numCell}>{formatPct(p.baseOddsPct)}</td>
+                                      <td className={`${styles.numCell} ${styles.effectiveCell}`}>
+                                        {formatPct(p.effectiveOddsPct)}
+                                      </td>
+                                      <td className={styles.numCell}>{formatOneIn(p.oneInEffective)}</td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        </details>
+                      );
+                    })}
+                  </>
+                )}
+              </div>
             )}
-          </div>
-        )}
-      </aside>
+          </section>
+
+          <p className={styles.draftFootnote}>
+            Fan-made simulation tool by ZenithFCM. Not affiliated with, endorsed by, or connected to EA Sports or FC Mobile.
+          </p>
+        </>
+      )}
     </div>
   );
 }

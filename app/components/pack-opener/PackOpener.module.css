@@ -60,18 +60,39 @@
   white-space: nowrap;
 }
 
+.modeDotSynced,
+.modeDotGuest {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.modeDotSynced {
+  background: #3BD671;
+}
+
+.modeDotGuest {
+  background: #F5C451;
+}
+
+.titleShort,
+.tabLabelShort {
+  display: none;
+}
+
 /* ---------- Persistent HUD ---------- */
 
 .hud {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 14px;
-  padding: 12px 14px;
+  gap: 10px 12px;
+  padding: 9px 12px;
   background: linear-gradient(180deg, rgba(20, 24, 28, 0.96) 0%, rgba(15, 19, 23, 0.96) 100%);
   border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 14px;
+  border-radius: 13px;
   position: relative;
   z-index: 50;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
@@ -81,27 +102,28 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 12px;
+  gap: 8px 12px;
   min-width: 0;
-  flex: 1 1 320px;
+  flex: 1 1 auto;
 }
 
 .hudPillWrap {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   max-width: 100%;
 }
 
 .voucherPill {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 7px 12px;
-  border-radius: 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 5px 11px;
+  border-radius: 10px;
   background: rgba(245, 196, 81, 0.09);
-  border: 1px solid rgba(245, 196, 81, 0.3);
+  border: 1px solid rgba(245, 196, 81, 0.28);
   min-width: 0;
 }
 
@@ -111,11 +133,11 @@
 }
 
 .voucherTopRow {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 14px;
-  font-weight: 700;
+  gap: 5px;
+  font-size: 13.5px;
+  font-weight: 800;
   color: #FFE08A;
 }
 
@@ -139,18 +161,21 @@
 
 .voucherResetLine {
   font-size: 11px;
-  color: #C7D1D9;
+  color: #B9C4CD;
   font-variant-numeric: tabular-nums;
-  line-height: 1.25;
+  line-height: 1.2;
+  white-space: nowrap;
+  padding-left: 8px;
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 .collectionPillBtn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  min-height: 40px;
-  padding: 7px 12px;
-  border-radius: 11px;
+  gap: 6px;
+  min-height: 36px;
+  padding: 5px 10px;
+  border-radius: 10px;
   border: 1px solid rgba(0, 194, 168, 0.28);
   background: rgba(0, 194, 168, 0.09);
   color: #E6EEF2;
@@ -171,6 +196,10 @@
   flex-shrink: 0;
 }
 
+.collectionPillCount {
+  font-variant-numeric: tabular-nums;
+}
+
 .collectionPillLabel {
   color: #98A0A6;
   font-weight: 600;
@@ -187,21 +216,18 @@
   min-height: 28px;
   padding: 0;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(255, 255, 255, 0.05);
-  color: #C7D1D9;
-  font-size: 12px;
-  font-weight: 700;
-  font-family: Georgia, serif;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #8D99A4;
   cursor: pointer;
   flex-shrink: 0;
 }
 
 .infoBtn:hover,
 .infoBtn[aria-expanded='true'] {
-  background: rgba(0, 194, 168, 0.18);
-  border-color: rgba(0, 194, 168, 0.55);
-  color: #FFFFFF;
+  background: rgba(0, 194, 168, 0.14);
+  border-color: rgba(0, 194, 168, 0.42);
+  color: #5EEAD4;
 }
 
 .popover {
@@ -256,6 +282,43 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.iconToggleGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(10, 13, 16, 0.72);
+  flex-shrink: 0;
+}
+
+.iconToggleBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 32px;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #6E7A85;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.iconToggleBtn:hover {
+  background: rgba(255, 255, 255, 0.07);
+  color: #DCE6ED;
+}
+
+.iconToggleBtn[aria-pressed='true'] {
+  background: rgba(0, 194, 168, 0.14);
+  border-color: rgba(0, 194, 168, 0.36);
+  color: #5EEAD4;
 }
 
 .hudToggles {
@@ -515,7 +578,208 @@
   cursor: pointer;
 }
 
-/* ---------- Drafts Layout ---------- */
+/* ---------- Streamlined Drafts Workbench ---------- */
+
+.draftsShell {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.draftSelectorBar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 13px;
+  background: #14181C;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  min-width: 0;
+}
+
+.viewTabCount {
+  font-size: 10.5px;
+  opacity: 0.72;
+  font-variant-numeric: tabular-nums;
+}
+
+.eventPillList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.eventPillList::-webkit-scrollbar {
+  display: none;
+}
+
+.eventPillItem {
+  flex: 0 0 auto;
+}
+
+.eventPillEmpty {
+  font-size: 12px;
+  color: #7D8994;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+.eventPillBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: #1A2026;
+  color: #DCE6ED;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.eventPillBtn:hover {
+  border-color: rgba(0, 194, 168, 0.4);
+  background: #1F272F;
+  color: #FFFFFF;
+}
+
+.eventPillSelected {
+  border-color: #00C2A8;
+  background: rgba(0, 194, 168, 0.14);
+  color: #FFFFFF;
+}
+
+.eventPillName {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.draftsWorkbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  gap: 14px;
+  align-items: start;
+}
+
+.stageTitleWrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.carouselTitleGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.carouselPoolRange {
+  font-size: 12px;
+  font-weight: 600;
+  color: #98A0A6;
+  font-variant-numeric: tabular-nums;
+}
+
+.poolQuickList {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.poolQuickRow {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.025);
+  color: #DCE6ED;
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.poolQuickRow:hover {
+  border-color: rgba(0, 194, 168, 0.35);
+  background: rgba(0, 194, 168, 0.08);
+}
+
+.poolQuickCount {
+  color: #98A0A6;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.poolQuickOdds {
+  color: #FFFFFF;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.poolQuickEst {
+  color: #5EEAD4;
+  font-weight: 600;
+  font-size: 11px;
+}
+
+.rewardsDrawer {
+  background: #14181C;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.rewardsDrawerHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+
+.rewardsDrawerBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.draftFootnote {
+  margin: 0;
+  text-align: center;
+  font-size: 11.5px;
+  color: #7D8994;
+  padding: 2px 8px;
+}
+
+/* ---------- Drafts Layout (legacy selectors kept safe) ---------- */
 
 .draftsLayout {
   display: grid;
@@ -808,12 +1072,12 @@
 .carouselShell {
   position: relative;
   border-radius: 14px;
-  padding: 18px 14px 14px;
+  padding: 13px 14px 10px;
   background: radial-gradient(circle at 50% 0%, rgba(0, 194, 168, 0.18), rgba(14, 17, 20, 0.94) 68%);
   border: 1px solid rgba(255, 255, 255, 0.08);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   overflow: hidden;
 }
 
@@ -863,10 +1127,10 @@
 }
 
 .heroSlideRow {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  display: flex;
   align-items: stretch;
+  justify-content: center;
+  gap: 12px;
 }
 
 .heroSlideRange {
@@ -875,15 +1139,15 @@
 }
 
 .heroSlide {
-  padding: 12px 10px;
+  flex: 0 1 196px;
+  padding: 10px 10px;
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(14, 17, 20, 0.62);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  cursor: pointer;
+  gap: 6px;
   opacity: 0.72;
   color: inherit;
   min-width: 0;
@@ -1210,6 +1474,8 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  position: sticky;
+  top: 76px;
 }
 
 .pitySection {
@@ -1337,9 +1603,12 @@
 }
 
 .openBtnCost {
-  font-size: 10.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
   font-weight: 700;
-  opacity: 0.88;
+  opacity: 0.9;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1363,8 +1632,8 @@
 /* Rewards / Probability Toggle */
 
 .infoTabs {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  display: inline-grid;
+  grid-template-columns: repeat(2, auto);
   gap: 4px;
   padding: 3px;
   background: #0E1114;
@@ -1375,6 +1644,7 @@
 .infoTabBtn {
   position: relative;
   min-height: 36px;
+  padding: 0 14px;
   border: 0;
   border-radius: 7px;
   background: transparent;
@@ -1382,6 +1652,7 @@
   font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .infoTabBtn[aria-selected='true'] {
@@ -1431,17 +1702,17 @@
 
 .rewardGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+  gap: 10px;
 }
 
 .rewardCard {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 7px 5px;
-  border-radius: 9px;
+  gap: 5px;
+  padding: 10px 8px;
+  border-radius: 11px;
   background: #0F1317;
   border: 1px solid rgba(255, 255, 255, 0.06);
   text-align: center;
@@ -1763,28 +2034,88 @@
   }
 }
 
+@media (max-width: 1024px) {
+  .draftsWorkbench {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .actionPanel {
+    position: static;
+  }
+
+  .draftSelectorBar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
 @media (max-width: 767px) {
   .pageMain {
-    padding: 12px 10px 230px;
+    padding: 10px 10px 168px;
+  }
+
+  .shell {
+    gap: 10px;
+  }
+
+  .titleFull,
+  .tabLabelFull {
+    display: none;
+  }
+
+  .titleShort,
+  .tabLabelShort {
+    display: inline;
+  }
+
+  .pageSubtitle {
+    display: none;
+  }
+
+  .pageTitle {
+    font-size: 20px;
   }
 
   .hud {
-    padding: 10px;
+    padding: 8px 10px;
     gap: 8px;
+    flex-wrap: wrap;
   }
 
   .hudResources {
-    flex: 1 1 100%;
-    gap: 8px;
+    flex: 1 1 auto;
+    gap: 6px;
+    flex-wrap: nowrap;
   }
 
   .voucherPill {
-    flex: 1 1 180px;
+    padding: 5px 9px;
+    gap: 6px;
+    min-height: 36px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
   }
 
-  .hudToggles {
-    width: 100%;
-    justify-content: flex-start;
+  .voucherResetLine {
+    padding-left: 0;
+    border-left: 0;
+    font-size: 10px;
+  }
+
+  .collectionPillBtn {
+    padding: 5px 9px;
+    min-height: 36px;
+    font-size: 12.5px;
+  }
+
+  .iconToggleGroup {
+    margin-left: auto;
+  }
+
+  .iconToggleBtn {
+    width: 36px;
+    height: 36px;
   }
 
   .hudPillWrap {
@@ -1798,30 +2129,23 @@
     top: calc(100% + 6px);
   }
 
-  /* Fixed bottom 4-tab bar positioned cleanly above SiteChrome MobileNavigation + StakeStickyBanner */
+  /* Keep main 4-tab bar inline right below HUD so it never stacks onto StakeStickyBanner + MobileNavigation */
   .tabBar {
-    position: fixed;
-    inset-inline: 0;
-    bottom: calc(var(--zenith-mobile-nav-height, calc(65px + env(safe-area-inset-bottom, 0px))) + 58px);
-    z-index: 45;
-    border-radius: 0;
-    border-inline: 0;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-    background: rgba(14, 17, 20, 0.97);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    padding: 4px 6px;
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-radius: 11px;
+    padding: 3px;
     gap: 2px;
   }
 
   .tabBtn {
     flex: 1 1 0;
     min-width: 0;
-    min-height: 44px;
+    min-height: 40px;
     padding: 6px 4px;
-    font-size: 11px;
-    flex-direction: column;
-    gap: 2px;
+    font-size: 11.5px;
+    gap: 4px;
   }
 
   .tabBtn[aria-selected='true']::after {
@@ -1834,15 +2158,15 @@
 
   .tabBadgeAlert {
     position: absolute;
-    top: 3px;
-    right: 6px;
-    min-width: 17px;
-    height: 17px;
+    top: 2px;
+    right: 4px;
+    min-width: 16px;
+    height: 16px;
     padding: 0 4px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 10px;
+    font-size: 9.5px;
     line-height: 1;
   }
 
@@ -1855,6 +2179,83 @@
     min-height: 38px;
   }
 
+  .draftSelectorBar {
+    padding: 8px;
+    gap: 8px;
+  }
+
+  .stagePanel,
+  .actionPanel,
+  .rewardsDrawer {
+    padding: 12px;
+    gap: 11px;
+  }
+
+  .carouselShell {
+    padding: 12px 10px 10px;
+    gap: 10px;
+  }
+
+  .heroSlideRow {
+    gap: 7px;
+  }
+
+  .heroSlide {
+    flex: 0 1 150px;
+    padding: 8px 6px;
+    gap: 5px;
+  }
+
+  .heroSlideRow[data-count='1'] .heroSlide {
+    flex: 0 1 176px;
+  }
+
+  .cardArtLg {
+    width: min(116px, 100%);
+  }
+
+  .cardArtMd {
+    width: min(92px, 100%);
+  }
+
+  .openCtaBar {
+    position: static;
+    padding: 0;
+    margin: 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .openBtn {
+    min-height: 48px;
+  }
+
+  .poolQuickRow {
+    padding: 8px;
+    font-size: 11.5px;
+  }
+
+  .rewardGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+  }
+
+  .rewardCard {
+    padding: 7px 4px;
+  }
+
+  .rewardsDrawerHeader {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .infoTabs {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    width: 100%;
+  }
+
   .draftsLayout {
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
@@ -1864,35 +2265,9 @@
     flex: 0 0 218px;
   }
 
-  .carouselStage {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
-  }
-
-  .heroSlide {
-    padding: 8px 5px;
-  }
-
-  .cardArtLg,
-  .cardArtMd {
-    width: 82px;
-  }
-
   .stageMetaGrid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 6px;
-  }
-
-  .openCtaBar {
-    position: sticky;
-    bottom: calc(var(--zenith-mobile-nav-height, calc(65px + env(safe-area-inset-bottom, 0px))) + 114px);
-    z-index: 30;
-    padding: 8px;
-    margin: 0 -6px;
-    border-radius: 12px;
-    background: rgba(14, 17, 20, 0.96);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: 0 -8px 20px rgba(0, 0, 0, 0.35);
   }
 
   .seoSection {
@@ -1901,17 +2276,46 @@
 }
 
 @media (max-width: 480px) {
-  .carouselStage {
-    grid-template-columns: minmax(0, 1fr);
+  .hud {
+    gap: 6px;
   }
 
-  .heroSlide:not(.heroSlideActive) {
+  .hudResources {
+    flex-wrap: wrap;
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+
+  .iconToggleGroup {
+    width: fit-content;
+    margin: 0 auto;
+    justify-content: center;
+  }
+
+  .iconToggleBtn {
+    flex: 0 0 46px;
+    width: 46px;
+    height: 34px;
+  }
+
+  .heroSlide {
+    padding: 6px 4px;
+  }
+
+  .heroSlideTitle {
+    font-size: 10px;
+  }
+
+  .heroSlideSub {
+    font-size: 10.5px;
+  }
+
+  .poolQuickEst {
     display: none;
   }
 
-  .cardArtLg,
-  .cardArtMd {
-    width: 122px;
+  .rewardGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -2023,6 +2427,15 @@
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
+}
+
+.revealToolIconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
 }
 
 .revealToolBtn[aria-pressed='true'] {

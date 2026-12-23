@@ -37,10 +37,10 @@ const ANIMATIONS_STORAGE_KEY = 'zenith_pack_opener_animations';
 const HAPTICS_STORAGE_KEY = 'zenith_pack_opener_haptics';
 
 const MAIN_TABS = [
-  { key: 'drafts', label: 'Drafts' },
-  { key: 'extra-time', label: 'Extra Time' },
-  { key: 'collection', label: 'My Collection', hasIcon: true },
-  { key: 'luck-stats', label: 'Luck Stats' }
+  { key: 'drafts', label: 'Drafts', shortLabel: 'Drafts' },
+  { key: 'extra-time', label: 'Extra Time', shortLabel: 'Extra Time' },
+  { key: 'collection', label: 'My Collection', shortLabel: 'Collection', hasIcon: true },
+  { key: 'luck-stats', label: 'Luck Stats', shortLabel: 'Stats' }
 ];
 
 function createEmptyWallet() {
@@ -733,14 +733,19 @@ export default function PackOpenerApp({
       <div className={styles.pageHeader}>
         <div className={styles.titleGroup}>
           <HeadingTag className={styles.pageTitle}>
-            FC Mobile Pack Opener &amp; Draft Simulator
+            <span className={styles.titleFull}>FC Mobile Pack Opener &amp; Draft Simulator</span>
+            <span className={styles.titleShort}>Pack Opener</span>
           </HeadingTag>
           <p className={styles.pageSubtitle}>
-            Open event drafts with transparent Base vs. Pity-Adjusted odds, Extra Time picks, and persistent collection tracking.
+            Open event drafts, Extra Time picks &amp; track your collection.
           </p>
         </div>
-        <span className={styles.modeBadge}>
-          {authenticated ? 'Synced Account' : 'Guest Mode · Local Save'}
+        <span
+          className={styles.modeBadge}
+          title={authenticated ? 'Synced to your ZenithFCM account' : 'Guest mode · Saved locally in this browser'}
+        >
+          <span className={authenticated ? styles.modeDotSynced : styles.modeDotGuest} aria-hidden="true" />
+          {authenticated ? 'Synced' : 'Guest'}
         </span>
       </div>
 
@@ -785,7 +790,8 @@ export default function PackOpenerApp({
               }}
             >
               {tab.hasIcon ? <CollectionIcon size={16} /> : null}
-              <span>{tab.label}</span>
+              <span className={styles.tabLabelFull}>{tab.label}</span>
+              <span className={styles.tabLabelShort}>{tab.shortLabel}</span>
               {tab.key === 'collection' ? (
                 <span className={styles.tabBadge}>{activeInventoryCount}</span>
               ) : null}
