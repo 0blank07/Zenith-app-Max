@@ -14,8 +14,8 @@ import {
   solveEffectivePoolRates,
   computePoolOddsBreakdown
 } from '../../pack-opener/odds.mjs';
+import { createCryptoRandFloat } from '../../pack-opener/crypto-rng.mjs';
 import {
-  createCryptoRandFloat,
   resolvePackOpening,
   sampleExtraTimeChoices,
   scoreBest10xOpening,

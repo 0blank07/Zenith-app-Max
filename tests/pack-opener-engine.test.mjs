@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { PPM_SCALE } from '../src/lib/pack-opener/constants.mjs';
+import { createCryptoRandFloat } from '../src/lib/pack-opener/crypto-rng.mjs';
 import {
-  createCryptoRandFloat,
   resolvePackOpening,
   selectWalkoutCard,
   sampleExtraTimeChoices,

@@ -1,4 +1,3 @@
-import { randomInt } from 'node:crypto';
 import { PPM_SCALE, getPositionGroupPriority } from './constants.mjs';
 
 const UINT32_RANGE = 0x1_0000_0000;
@@ -158,8 +157,16 @@ function extractTimestampMs(entry) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-export function createCryptoRandFloat() {
-  return () => randomInt(0, UINT32_RANGE) / UINT32_RANGE;
+function createDefaultRandFloat() {
+  const webCrypto = globalThis?.crypto;
+  if (webCrypto && typeof webCrypto.getRandomValues === 'function') {
+    const buffer = new Uint32Array(1);
+    return () => {
+      webCrypto.getRandomValues(buffer);
+      return buffer[0] / UINT32_RANGE;
+    };
+  }
+  throw new Error('Cryptographic RNG (globalThis.crypto.getRandomValues) is unavailable; pass randFloat explicitly.');
 }
 
 export function selectWalkoutCard(pulls) {
@@ -180,7 +187,7 @@ export function selectWalkoutCard(pulls) {
   return { index: bestIndex, card: bestCard };
 }
 
-export function resolvePackOpening({ revision, pity, count, randFloat = createCryptoRandFloat() }) {
+export function resolvePackOpening({ revision, pity, count, randFloat = createDefaultRandFloat() }) {
   if (!revision || typeof revision !== 'object') {
     throw new TypeError('revision must be an object');
   }
@@ -311,7 +318,7 @@ export function resolvePackOpening({ revision, pity, count, randFloat = createCr
   };
 }
 
-export function sampleExtraTimeChoices({ candidates, pickCount = 4, randFloat = createCryptoRandFloat() }) {
+export function sampleExtraTimeChoices({ candidates, pickCount = 4, randFloat = createDefaultRandFloat() }) {
   if (!Array.isArray(candidates)) {
     throw new TypeError('candidates must be an array');
   }
