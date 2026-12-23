@@ -549,23 +549,25 @@ export default function PackRevealModal({
             data-beat={beat}
             aria-live="polite"
           >
-            {revealTier === 'A' ? <div className={styles.revealGoldBeam} aria-hidden="true" /> : null}
-            {(revealTier === 'A' || revealTier === 'B') ? (
-              <div className={styles.revealSparks} aria-hidden="true">
-                {REVEAL_SPARKS.map((spark) => (
-                  <span
-                    key={spark.id}
-                    className={styles.revealSpark}
-                    style={{
-                      left: spark.x,
-                      top: spark.y,
-                      animationDelay: spark.delay,
-                      '--spark-scale': spark.scale
-                    }}
-                  />
-                ))}
-              </div>
-            ) : null}
+            <div className={styles.revealStageFx} aria-hidden="true">
+              {revealTier === 'A' ? <div className={styles.revealGoldBeam} /> : null}
+              {(revealTier === 'A' || revealTier === 'B') ? (
+                <div className={styles.revealSparks}>
+                  {REVEAL_SPARKS.map((spark) => (
+                    <span
+                      key={spark.id}
+                      className={styles.revealSpark}
+                      style={{
+                        left: spark.x,
+                        top: spark.y,
+                        animationDelay: spark.delay,
+                        '--spark-scale': spark.scale
+                      }}
+                    />
+                  ))}
+                </div>
+              ) : null}
+            </div>
 
             {/* Pool A beat sequence: Stage -> Nation -> Position -> Club -> Hero Card Slam */}
             {revealTier === 'A' && beat === 'stage' ? (

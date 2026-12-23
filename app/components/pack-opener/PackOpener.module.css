@@ -369,6 +369,74 @@
   color: #5EEAD4;
 }
 
+.tabBadgeAlert {
+  background: #F5C451;
+  color: #101418;
+  font-weight: 800;
+  box-shadow: 0 0 0 1px rgba(255, 224, 138, 0.65);
+}
+
+.tabBtn[aria-selected='true'] .tabBadgeAlert {
+  background: #F5C451;
+  color: #101418;
+}
+
+.topResumeBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(245, 196, 81, 0.56);
+  background: linear-gradient(135deg, rgba(245, 196, 81, 0.16), rgba(20, 24, 28, 0.96));
+  color: #F4F7FA;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.topResumeText {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 9px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.topResumeBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(245, 196, 81, 0.24);
+  border: 1px solid rgba(245, 196, 81, 0.52);
+  color: #FFE08A;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.topResumeBtn {
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 9px;
+  border: 1px solid #F5C451;
+  background: #F5C451;
+  color: #0D1217;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.topResumeBtn:hover {
+  background: #FFD466;
+}
+
 .tabPanel {
   min-width: 0;
 }
@@ -1728,8 +1796,31 @@
     inset: auto 8px 0;
   }
 
-  .tabBadge {
+  .tabBadge:not(.tabBadgeAlert) {
     display: none;
+  }
+
+  .tabBadgeAlert {
+    position: absolute;
+    top: 3px;
+    right: 6px;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    line-height: 1;
+  }
+
+  .topResumeBanner {
+    padding: 9px 11px;
+  }
+
+  .topResumeBtn {
+    width: 100%;
+    min-height: 38px;
   }
 
   .draftsLayout {
@@ -1926,17 +2017,29 @@
 .revealStageBody {
   position: relative;
   flex: 1 1 auto;
-  min-height: 360px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 14px;
-  padding: 20px 14px;
-  overflow: hidden;
+  justify-content: flex-start;
+  justify-content: safe center;
+  gap: 12px;
+  padding: 18px 14px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
   border-radius: 14px;
   background: rgba(8, 11, 15, 0.42);
   border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.revealStageFx {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+  border-radius: inherit;
 }
 
 .revealCinematicStage {
@@ -2927,8 +3030,13 @@
   }
 
   .revealStageBody {
-    min-height: 320px;
-    padding: 14px 10px;
+    min-height: 0;
+    padding: 12px 10px;
+    gap: 10px;
+  }
+
+  .revealHeroArtWrap {
+    width: min(148px, 42vw);
   }
 
   .etCard {
@@ -2952,5 +3060,25 @@
   .etConfirmBtn {
     width: 100%;
     min-width: 0;
+  }
+}
+
+@media (max-height: 740px) {
+  .revealStageBody {
+    min-height: 0;
+    padding: 10px;
+    gap: 8px;
+  }
+
+  .revealHeroArtWrap {
+    width: min(148px, 42vw);
+  }
+
+  .revealHeroName {
+    font-size: clamp(18px, 2.4vw, 22px);
+  }
+
+  .revealBeatCard {
+    min-height: 180px;
   }
 }

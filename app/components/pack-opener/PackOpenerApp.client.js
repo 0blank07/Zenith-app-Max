@@ -638,12 +638,44 @@ export default function PackOpenerApp({
                 <span className={styles.tabBadge}>{activeInventoryCount}</span>
               ) : null}
               {tab.key === 'extra-time' && pendingPicks.length > 0 ? (
-                <span className={styles.tabBadge}>{pendingPicks.length}</span>
+                <span
+                  className={`${styles.tabBadge} ${styles.tabBadgeAlert}`}
+                  aria-label={`${pendingPicks.length} unclaimed pick${pendingPicks.length === 1 ? '' : 's'}`}
+                >
+                  {pendingPicks.length}
+                </span>
               ) : null}
             </button>
           );
         })}
       </div>
+
+      {/* Compact persistent banner when paid Extra Time picks await claim */}
+      {pendingPicks.length > 0 ? (
+        <div
+          className={styles.topResumeBanner}
+          role="status"
+          aria-live="polite"
+          aria-label="Unclaimed Extra Time pick reminder"
+        >
+          <div className={styles.topResumeText}>
+            <span className={styles.topResumeBadge}>{pendingPicks.length} Unclaimed</span>
+            <span>
+              You have {pendingPicks.length} paid Extra Time pick{pendingPicks.length === 1 ? '' : 's'} waiting to claim.
+            </span>
+          </div>
+          <button
+            type="button"
+            className={styles.topResumeBtn}
+            onClick={() => {
+              playMenuClick();
+              setActiveTab('extra-time');
+            }}
+          >
+            Resume Pick
+          </button>
+        </div>
+      ) : null}
 
       {/* Tiered pack reveal modal */}
       <PackRevealModal
