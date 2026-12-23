@@ -45,7 +45,7 @@ export function PackCardArt({
   const name = safe?.name ? String(safe.name) : 'Player Card';
   const variant = getPlayerCardVariant(safe);
   const sizeClass = SIZE_CLASS_MAP[size] || styles.cardArtMd;
-  const bgUrl = safe?.cardBackground ? getOptimizedZenithUrl(safe.cardBackground, 384) : '';
+  const bgUrl = safe?.cardBackground ? getOptimizedZenithUrl(safe.cardBackground, 1024) : '';
   const playerUrl = safe?.playerImage ? getOptimizedZenithUrl(safe.playerImage, 256) : '';
   const poolBadgeClass =
     poolLabel === 'A'
@@ -106,36 +106,36 @@ export function PackCardArt({
           {name}
         </div>
 
-        {(safe?.nationFlag || safe?.clubFlag || (variant === 'normal' && safe?.leagueImage)) ? (
-          <div className={styles.cardArtFlags}>
-            {safe?.nationFlag ? (
-              <img
-                src={safe.nationFlag}
-                alt={safe.nation || 'Nation'}
-                className={styles.cardArtFlag}
-                loading="lazy"
-                decoding="async"
-              />
-            ) : null}
-            {safe?.clubFlag ? (
-              <img
-                src={safe.clubFlag}
-                alt={safe.club || 'Club'}
-                className={styles.cardArtFlag}
-                loading="lazy"
-                decoding="async"
-              />
-            ) : null}
-            {variant === 'normal' && safe?.leagueImage ? (
-              <img
-                src={safe.leagueImage}
-                alt={safe.league || 'League'}
-                className={styles.cardArtFlag}
-                loading="lazy"
-                decoding="async"
-              />
-            ) : null}
-          </div>
+        {safe?.nationFlag ? (
+          <img
+            src={safe.nationFlag}
+            alt={safe.nation || 'Nation'}
+            className={`${styles.cardArtFlag} ${
+              variant === 'normal' ? styles.cardArtNationNormal : styles.cardArtNationHero
+            }`}
+            loading="lazy"
+            decoding="async"
+          />
+        ) : null}
+        {variant === 'normal' && safe?.leagueImage ? (
+          <img
+            src={safe.leagueImage}
+            alt={safe.league || 'League'}
+            className={`${styles.cardArtFlag} ${styles.cardArtLeagueNormal}`}
+            loading="lazy"
+            decoding="async"
+          />
+        ) : null}
+        {safe?.clubFlag ? (
+          <img
+            src={safe.clubFlag}
+            alt={safe.club || 'Club'}
+            className={`${styles.cardArtFlag} ${
+              variant === 'normal' ? styles.cardArtClubNormal : styles.cardArtClubHero
+            }`}
+            loading="lazy"
+            decoding="async"
+          />
         ) : null}
 
         {showUntradable && safe?.isUntradable ? (

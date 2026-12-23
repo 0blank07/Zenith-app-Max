@@ -1064,111 +1064,134 @@
   position: relative;
   width: 100%;
   aspect-ratio: 3 / 4;
-  border-radius: 10px;
+  border-radius: 8px;
   overflow: hidden;
-  background: #1B2126;
+  background: transparent;
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .cardArtBg,
 .cardArtFallbackBg {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
+  z-index: 1;
 }
 
 .cardArtFallbackBg {
   background: linear-gradient(155deg, #27323F 0%, #10151A 100%);
   border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 10px;
+  border-radius: 8px;
 }
 
 .cardArtPlayer {
   position: absolute;
-  inset: 8% 4% 18%;
-  width: 92%;
-  height: 74%;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 125%;
+  height: 125%;
   object-fit: contain;
   pointer-events: none;
+  z-index: 2;
 }
 
 .cardArtOvr {
   position: absolute;
-  top: 10%;
-  left: 14%;
-  font-size: clamp(14px, 1.5vw, 19px);
-  font-weight: 900;
-  line-height: 1;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
-}
-
-.cardArtSm .cardArtOvr {
-  font-size: 13px;
+  top: 11%;
+  left: 22%;
+  transform: translateX(-50%) scaleY(1);
+  font-family: "CruyffSans", sans-serif;
+  font-size: 16cqi;
+  font-weight: 799;
+  line-height: 1.1;
+  z-index: 3;
+  text-shadow: none;
 }
 
 .cardArtPos {
   position: absolute;
-  top: 26%;
-  left: 14%;
-  font-size: 9.5px;
-  font-weight: 800;
-  line-height: 1;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
-}
-
-.cardArtSm .cardArtPos {
-  font-size: 8px;
+  top: 24%;
+  left: 22%;
+  transform: translateX(-50%) scaleY(1);
+  font-family: "CruyffSans", sans-serif;
+  font-size: 9cqi;
+  font-weight: 700;
+  letter-spacing: -0.05em;
+  line-height: 0.8;
+  z-index: 3;
+  text-shadow: none;
 }
 
 .cardArtName {
   position: absolute;
-  left: 6%;
-  right: 6%;
-  bottom: 18%;
-  font-size: 10px;
-  font-weight: 800;
+  left: 5%;
+  right: 5%;
+  bottom: 28%;
+  font-family: "CruyffSans", sans-serif;
+  font-size: 10cqi;
+  font-weight: 799;
+  text-transform: uppercase;
   text-align: center;
-  line-height: 1.05;
+  letter-spacing: -0.01em;
+  line-height: 0.9;
+  transform: scaleY(1.1);
+  max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
-}
-
-.cardArtSm .cardArtName {
-  font-size: 8px;
-}
-
-.cardArtFlags {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 7%;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 4px;
+  z-index: 3;
+  text-shadow: none;
 }
 
 .cardArtFlag {
-  width: 13px;
-  height: 13px;
-  object-fit: contain;
+  position: absolute;
+  width: 12.5cqi;
+  height: 12.5cqi;
+  object-fit: cover;
+  border-radius: 3px;
+  z-index: 3;
 }
 
-.cardArtSm .cardArtFlag {
-  width: 10px;
-  height: 10px;
+.cardArtNationHero {
+  bottom: 15%;
+  left: 25%;
+}
+
+.cardArtClubHero {
+  bottom: 14%;
+  left: 60%;
+}
+
+.cardArtNationNormal {
+  bottom: 15%;
+  left: 20%;
+}
+
+.cardArtLeagueNormal {
+  bottom: 15%;
+  left: 44%;
+}
+
+.cardArtClubNormal {
+  bottom: 15%;
+  left: 70%;
 }
 
 .cardArtUntradable {
   position: absolute;
-  top: 8%;
-  right: 10%;
-  width: 14px;
-  height: 14px;
+  top: 9%;
+  right: 0;
+  width: 16cqi;
+  height: 16cqi;
   object-fit: contain;
+  z-index: 4;
 }
 
 /* ---------- Right Action & Odds Panel ---------- */
