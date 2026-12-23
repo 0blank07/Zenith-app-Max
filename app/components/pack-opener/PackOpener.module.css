@@ -5276,8 +5276,8 @@
 .shareShowcaseCard {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 20px;
+  gap: 16px;
+  padding: 22px 24px 20px;
   border-radius: 16px;
   border: 1px solid rgba(0, 194, 168, 0.45);
   background: linear-gradient(150deg, #0D1720 0%, #0B1016 52%, #141B23 100%);
@@ -5292,8 +5292,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding-bottom: 10px;
+  gap: 12px;
+  padding-bottom: 12px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.09);
 }
 
@@ -5332,7 +5332,7 @@
 .shareCardMain {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 22px;
 }
 
 .shareCardArtFrame {
@@ -5347,7 +5347,7 @@
 
 .shareArtOvr {
   position: absolute;
-  top: 21px;
+  top: 22px;
   left: 8px;
   width: 48px;
   font-family: "CruyffSans", sans-serif;
@@ -5360,7 +5360,7 @@
 
 .shareArtPos {
   position: absolute;
-  top: 46px;
+  top: 47px;
   left: 8px;
   width: 48px;
   font-family: "CruyffSans", sans-serif;
@@ -5394,7 +5394,7 @@
   position: absolute;
   width: 18px;
   height: 18px;
-  object-fit: cover;
+  object-fit: contain;
   border-radius: 3px;
   z-index: 3;
 }

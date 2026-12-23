@@ -264,6 +264,10 @@ export default function SharePullModal({
       });
     });
 
+    const targetRect = target.getBoundingClientRect();
+    const exportW = Math.ceil(target.offsetWidth || targetRect.width || 600);
+    const exportH = Math.ceil(target.offsetHeight || targetRect.height || 360);
+
     const html2canvas = (await import('html2canvas')).default;
     const canvas = await html2canvas(target, {
       backgroundColor: '#0B1016',
@@ -271,7 +275,17 @@ export default function SharePullModal({
       useCORS: true,
       allowTaint: false,
       logging: false,
+      scrollX: 0,
+      scrollY: 0,
+      width: exportW,
+      height: exportH,
+      windowWidth: Math.max(exportW, 800),
+      windowHeight: Math.max(exportH, 600),
       onclone: (_clonedDoc, clonedTarget) => {
+        clonedTarget.style.boxShadow = 'none';
+        clonedTarget.style.margin = '0';
+        clonedTarget.style.width = `${exportW}px`;
+        clonedTarget.style.maxWidth = `${exportW}px`;
         clonedTarget.querySelectorAll('img[data-art-role]').forEach((clonedImg) => {
           const role = clonedImg.dataset.artRole;
           const m = role ? liveArtMetrics.get(role) : null;
@@ -280,15 +294,17 @@ export default function SharePullModal({
           clonedImg.style.maxHeight = 'none';
           clonedImg.style.objectFit = 'fill';
           clonedImg.style.transform = 'none';
-          clonedImg.style.width = `${m.drawW}px`;
-          clonedImg.style.height = `${m.drawH}px`;
           if (m.left !== null && m.top !== null) {
+            clonedImg.style.width = `${m.drawW}px`;
+            clonedImg.style.height = `${m.drawH}px`;
             clonedImg.style.left = `${m.left}px`;
             clonedImg.style.top = `${m.top}px`;
           } else {
-            // Keep flags within their original square bounds cleanly.
-            clonedImg.style.width = `${m.boxW}px`;
-            clonedImg.style.height = `${m.boxH}px`;
+            // Preserve natural aspect ratio for nation/league/club badges inside their 18x18 slot.
+            clonedImg.style.width = `${m.drawW}px`;
+            clonedImg.style.height = `${m.drawH}px`;
+            clonedImg.style.marginLeft = `${(m.boxW - m.drawW) / 2}px`;
+            clonedImg.style.marginTop = `${(m.boxH - m.drawH) / 2}px`;
           }
         });
       }
@@ -536,7 +552,7 @@ export default function SharePullModal({
                         variant === 'normal' ? styles.shareArtNationNormal : styles.shareArtNationHero
                       }`}
                       data-art-role="nation"
-                      data-art-fit="cover"
+                      data-art-fit="contain"
                       crossOrigin="anonymous"
                       referrerPolicy="no-referrer"
                       loading="eager"
@@ -550,7 +566,7 @@ export default function SharePullModal({
                       alt={s.league || 'League'}
                       className={`${styles.shareArtFlag} ${styles.shareArtLeagueNormal}`}
                       data-art-role="league"
-                      data-art-fit="cover"
+                      data-art-fit="contain"
                       crossOrigin="anonymous"
                       referrerPolicy="no-referrer"
                       loading="eager"
@@ -566,7 +582,7 @@ export default function SharePullModal({
                         variant === 'normal' ? styles.shareArtClubNormal : styles.shareArtClubHero
                       }`}
                       data-art-role="club"
-                      data-art-fit="cover"
+                      data-art-fit="contain"
                       crossOrigin="anonymous"
                       referrerPolicy="no-referrer"
                       loading="eager"
