@@ -97,8 +97,15 @@ export default function SiteChrome({ activeView = '', showSlider = false, childr
                 <Link href="/tools/watchlist" data-link="" data-nav-link="" className="tools-dropdown-item">
                   ❤️ Watchlist
                 </Link>
-                <Link href="/tools/pack-opener" data-link="" data-nav-link="" className="tools-dropdown-item">
-                  🎴 Pack Opener
+                <Link
+                  href="/tools/pack-opener"
+                  data-link=""
+                  data-nav-link=""
+                  className="tools-dropdown-item tools-dropdown-item-stacked"
+                  title="Pack Opener is currently under development"
+                >
+                  <span className="tools-dropdown-item-label">🎴 Pack Opener</span>
+                  <span className="zenith-dev-badge">In Dev</span>
                 </Link>
                 <Link href="/streaming" data-link="" data-nav-link="" className="tools-dropdown-item">
                   🎥 Streaming

@@ -43,6 +43,7 @@ const MOBILE_TOOL_ITEMS = [
   {
     key: 'packopener',
     label: 'Pack Opener',
+    badge: 'In Dev',
     href: '/tools/pack-opener',
     icon: (
       <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -269,9 +270,11 @@ export default function MobileNavigation({ activeView = '' }) {
                 className="tool-item"
                 type="button"
                 onClick={() => navigateTo(item.href)}
+                title={item.badge ? `${item.label} is currently under development` : undefined}
               >
                 <div className="tool-item-icon">{item.icon}</div>
                 <span>{item.label}</span>
+                {item.badge ? <span className="zenith-mobile-dev-badge">{item.badge}</span> : null}
               </button>
             ))}
           </div>

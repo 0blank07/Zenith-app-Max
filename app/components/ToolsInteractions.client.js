@@ -3014,7 +3014,7 @@ export default function ToolsInteractions({ players = [], initialTool = '', filt
               </div>
               <h3>Pack Opener</h3>
               <p>Open drafts, Extra Time picks, and build your collection</p>
-              <span className="tool-badge pro">New</span>
+              <span className="tool-badge dev">Under Development</span>
             </button>
           </div>
         </div>
