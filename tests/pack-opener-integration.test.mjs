@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+import { buildCardIdentityKey } from '../src/lib/pack-opener/constants.mjs';
 import {
   listSourcePlayerEvents,
   loadSourceEventPlayers,
@@ -3395,5 +3396,108 @@ describe('Pack Opener API Route Handlers (Task 6)', () => {
     const exBody = await exRes.json();
     assert.equal(exRes.status, 200, JSON.stringify(exBody));
     assert.equal(exBody.rewardItem.pool, 'B');
+  });
+
+  test('twin dedupe collapses same (name, ovr, event) cards across tradable/untradable split', async () => {
+    const keyTradable = buildCardIdentityKey({
+      name: 'Courtois',
+      ovr: 124,
+      position: 'ST',
+      eventName: 'Shapeshifters',
+      isUntradable: false
+    });
+    const keyUntradable = buildCardIdentityKey({
+      name: '  coúrtois  ',
+      ovr: 124,
+      position: 'GK',
+      eventName: 'SHAPESHIFTERS',
+      isUntradable: true
+    });
+    const keyDifferentOvr = buildCardIdentityKey({
+      name: 'Courtois',
+      ovr: 123,
+      eventName: 'Shapeshifters'
+    });
+    const keyDifferentEvent = buildCardIdentityKey({
+      name: 'Courtois',
+      ovr: 124,
+      eventName: 'TOTY'
+    });
+    assert.equal(keyTradable, 'courtois|124|shapeshifters');
+    assert.equal(keyTradable, keyUntradable);
+    assert.notEqual(keyTradable, keyDifferentOvr);
+    assert.notEqual(keyTradable, keyDifferentEvent);
+
+    const db = createFakeBlogDb();
+    const adminId = randomUUID();
+    const userId = randomUUID();
+    db.seedWallet({ user_id: userId, vouchers_remaining: 50 });
+
+    const { event, revision } = await createPackEventWithRevision(
+      {
+        payload: makeStandardEventPayload({
+          slug: 'shapeshifters-draft-a',
+          poolAssignments: {
+            A: [
+              makePlayerRow({ player_id: 'c-untrad', name: 'Courtois', ovr: 124, position: 'ST', event: 'Shapeshifters', is_untradable: true }),
+              makePlayerRow({ player_id: 'c-trad', name: 'Courtois', ovr: 124, position: 'ST', event: 'Shapeshifters', is_untradable: false })
+            ],
+            B: [
+              makePlayerRow({ player_id: 'd-untrad', name: 'Davies', ovr: 123, position: 'ST', event: 'Shapeshifters', is_untradable: true }),
+              makePlayerRow({ player_id: 'd-trad', name: 'Davies', ovr: 123, position: 'ST', event: 'Shapeshifters', is_untradable: false }),
+              makePlayerRow({ player_id: 'p-trad', name: 'Pedri', ovr: 123, position: 'RW', event: 'Shapeshifters', is_untradable: false })
+            ],
+            C: [
+              makePlayerRow({ player_id: 'k-untrad', name: 'Kahn', ovr: 118, position: 'GK', event: 'Shapeshifters', is_untradable: true }),
+              makePlayerRow({ player_id: 'k-trad', name: 'Kahn', ovr: 118, position: 'GK', event: 'Shapeshifters', is_untradable: false })
+            ]
+          }
+        }),
+        userId: adminId,
+        now: NOW
+      },
+      { withTransaction: db.withTransaction, query: db.query }
+    );
+
+    // 1. Publishing collapses twins so only 1 tradable row per card is stored.
+    const saved = db.getState().pack_event_revision_players.filter((p) => p.revision_id === revision.id);
+    assert.equal(saved.length, 4);
+    assert.equal(saved.find((p) => p.pool === 'A').player_id, 'c-trad');
+
+    // 2. Inject a legacy untradable twin directly to simulate pre-fix revisions.
+    db.getState().pack_event_revision_players.push({
+      id: randomUUID(),
+      revision_id: revision.id,
+      player_id: 'c-legacy-untrad',
+      pool: 'A',
+      ovr: 124,
+      position: 'ST',
+      is_max_ovr: false,
+      weight_ppm: 1_000_000,
+      card_snapshot_json: {
+        playerId: 'c-legacy-untrad',
+        name: 'Courtois',
+        ovr: 124,
+        position: 'ST',
+        eventName: 'Shapeshifters',
+        cardBackground: 'https://cdn.example/bg.png',
+        playerImage: 'https://cdn.example/player.png',
+        isUntradable: true
+      }
+    });
+
+    const detail = await getPublicPackEventBySlug('shapeshifters-draft-a', { query: db.query, now: NOW });
+    assert.equal(detail.players.filter((p) => p.pool === 'A').length, 1);
+    assert.equal(detail.players.filter((p) => p.pool === 'A')[0].playerId, 'c-trad');
+    assert.equal(detail.players.length, 4);
+
+    // 3. Opening packs only draws the canonical deduped card.
+    const opened = await openDraftPacks(
+      { userId, eventId: event.id, count: 10, idempotencyKey: 'twin-open-1', now: NOW },
+      { withTransaction: db.withTransaction, randFloat: () => 0.0 }
+    );
+    const poolAPulls = opened.pulls.filter((p) => p.pool === 'A');
+    assert.ok(poolAPulls.length >= 1);
+    assert.ok(poolAPulls.every((p) => p.playerId === 'c-trad'));
   });
 });

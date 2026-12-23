@@ -5,6 +5,7 @@ import {
   MAX_VOUCHERS,
   MAX_INVENTORY_ITEMS,
   EXTRA_TIME_CONFIG,
+  buildCardIdentityKey,
   formatCardSourceLabel,
   getSourceBadgeMeta
 } from '../../pack-opener/constants.mjs';
@@ -49,6 +50,117 @@ const VALID_POOLS = new Set(['A', 'B', 'C', 'MAX', 'ET']);
 const PUBLIC_VIEWS = new Set(['latest', 'upcoming', 'old', 'all']);
 const MAX_GUARANTEE = 500;
 const MAX_CURSOR_BYTES = 512;
+const REVISION_POOL_PRIORITY = Object.freeze({ A: 3, B: 2, C: 1 });
+const CARD_IDENTITY_SQL_EXPR = `COALESCE(NULLIF(lower(regexp_replace(btrim(COALESCE(card_snapshot_json->>'name', '')), '\\s+', ' ', 'g')), '') || '|' || ovr::text || '|' || lower(regexp_replace(btrim(COALESCE(card_snapshot_json->>'eventName', '')), '\\s+', ' ', 'g')), player_id)`;
+
+function hasSnapshotArtwork(snapshot) {
+  return Boolean(snapshot && snapshot.cardBackground && snapshot.playerImage);
+}
+
+function preferRevisionPlayerRow(existing, candidate) {
+  const existingPool = REVISION_POOL_PRIORITY[String(existing.pool || '').toUpperCase()] || 0;
+  const candidatePool = REVISION_POOL_PRIORITY[String(candidate.pool || '').toUpperCase()] || 0;
+  if (candidatePool !== existingPool) {
+    return candidatePool > existingPool ? candidate : existing;
+  }
+
+  const existingSnap = existing.card_snapshot_json && typeof existing.card_snapshot_json === 'object'
+    ? existing.card_snapshot_json
+    : null;
+  const candidateSnap = candidate.card_snapshot_json && typeof candidate.card_snapshot_json === 'object'
+    ? candidate.card_snapshot_json
+    : null;
+
+  const existingArt = hasSnapshotArtwork(existingSnap);
+  const candidateArt = hasSnapshotArtwork(candidateSnap);
+  if (existingArt !== candidateArt) {
+    return candidateArt ? candidate : existing;
+  }
+
+  const existingUntradable = Boolean(existingSnap?.isUntradable);
+  const candidateUntradable = Boolean(candidateSnap?.isUntradable);
+  if (existingUntradable !== candidateUntradable) {
+    return !candidateUntradable ? candidate : existing;
+  }
+
+  return String(candidate.player_id || '').localeCompare(String(existing.player_id || '')) < 0
+    ? candidate
+    : existing;
+}
+
+/**
+ * Collapse Tradable + Untradable twin rows (same name, OVR, event) inside a
+ * published revision so display, pool counts, odds, and pulls never duplicate cards.
+ */
+function dedupeRevisionPlayerRows(rows) {
+  if (!Array.isArray(rows) || rows.length <= 1) {
+    return Array.isArray(rows) ? rows : [];
+  }
+  const byKey = new Map();
+  const order = [];
+  for (const row of rows) {
+    if (!row) continue;
+    const snap = row.card_snapshot_json && typeof row.card_snapshot_json === 'object'
+      ? row.card_snapshot_json
+      : null;
+    const key = buildCardIdentityKey({
+      name: snap?.name ?? row.name,
+      ovr: row.ovr ?? snap?.ovr,
+      eventName: snap?.eventName ?? row.event_name ?? row.event
+    }) || `id:${String(row.player_id || '')}`;
+    const existing = byKey.get(key);
+    if (!existing) {
+      byKey.set(key, row);
+      order.push(key);
+    } else {
+      const winner = preferRevisionPlayerRow(existing, row);
+      const mergedMaxOvr = Boolean(existing.is_max_ovr || row.is_max_ovr);
+      byKey.set(key, winner.is_max_ovr === mergedMaxOvr ? winner : { ...winner, is_max_ovr: mergedMaxOvr });
+    }
+  }
+  return order.map((key) => byKey.get(key));
+}
+
+function dedupePoolAssignmentsByIdentity(rawAssignments) {
+  const bestByKey = new Map();
+  for (const pool of ['A', 'B', 'C']) {
+    for (const entry of rawAssignments[pool]) {
+      const snapshot = buildCardSnapshot(entry);
+      const isMaxOvr = Boolean(entry?.isMaxOvr ?? entry?.is_max_ovr ?? false);
+      const candidate = { entry, snapshot, pool, isMaxOvr };
+      const key = buildCardIdentityKey(snapshot) || `id:${snapshot.playerId}`;
+      const existing = bestByKey.get(key);
+      if (!existing) {
+        bestByKey.set(key, candidate);
+        continue;
+      }
+      const existingArt = hasSnapshotArtwork(existing.snapshot);
+      const candidateArt = hasSnapshotArtwork(snapshot);
+      let winner = existing;
+      if (existingArt !== candidateArt) {
+        winner = candidateArt ? candidate : existing;
+      } else if (existing.snapshot.isUntradable !== snapshot.isUntradable) {
+        winner = !snapshot.isUntradable ? candidate : existing;
+      }
+      // Always keep the higher-tier pool (A > B > C) since we iterate A -> B -> C.
+      const mergedMaxOvr = existing.isMaxOvr || isMaxOvr;
+      bestByKey.set(key, {
+        ...winner,
+        pool: existing.pool,
+        isMaxOvr: mergedMaxOvr
+      });
+    }
+  }
+
+  const deduped = { A: [], B: [], C: [] };
+  for (const item of bestByKey.values()) {
+    const entry = item.isMaxOvr && !(item.entry?.isMaxOvr ?? item.entry?.is_max_ovr)
+      ? { ...item.entry, isMaxOvr: true }
+      : item.entry;
+    deduped[item.pool].push(entry);
+  }
+  return deduped;
+}
 const WALLET_SELECT_COLUMNS = `
   user_id,
   daily_grant,
@@ -524,7 +636,7 @@ async function loadEventAndActiveRevision(client, eventId, { lockEventShare = fa
   return {
     event,
     revision,
-    revisionPlayers: playersRes.rows || []
+    revisionPlayers: dedupeRevisionPlayerRows(playersRes.rows || [])
   };
 }
 
@@ -713,12 +825,19 @@ function validateAndPrepareRevisionPayload(payload = {}) {
     throw new PackOpenerError(400, 'DUPLICATE_CARDS', 'Duplicate player cards found within or across pools.', dupes);
   }
 
+  const dedupedAssignments = dedupePoolAssignmentsByIdentity(rawAssignments);
+  for (const pool of ['A', 'B', 'C']) {
+    if (dedupedAssignments[pool].length === 0) {
+      throw new PackOpenerError(400, 'EMPTY_POOL', `Pool ${pool} must contain at least one unique player.`);
+    }
+  }
+
   const decayByPool = { A: ovrDecayA, B: ovrDecayB, C: ovrDecayC };
   const preparedPlayers = [];
   let explicitMaxOvrFound = false;
 
   for (const pool of ['A', 'B', 'C']) {
-    const snapshots = rawAssignments[pool].map((entry) => {
+    const snapshots = dedupedAssignments[pool].map((entry) => {
       const snap = buildCardSnapshot(entry);
       if (!snap.playerId || !(snap.ovr > 0) || !snap.cardBackground || !snap.playerImage) {
         throw new PackOpenerError(
@@ -987,10 +1106,10 @@ export async function listPublicPackEvents({ view = 'latest', now } = {}, option
       LEFT JOIN (
         SELECT
           revision_id,
-          COUNT(*) FILTER (WHERE pool = 'A')::int AS count_a,
-          COUNT(*) FILTER (WHERE pool = 'B')::int AS count_b,
-          COUNT(*) FILTER (WHERE pool = 'C')::int AS count_c,
-          COUNT(*) FILTER (WHERE is_max_ovr = TRUE)::int AS max_ovr_count
+          COUNT(DISTINCT CASE WHEN pool = 'A' THEN ${CARD_IDENTITY_SQL_EXPR} END)::int AS count_a,
+          COUNT(DISTINCT CASE WHEN pool = 'B' THEN ${CARD_IDENTITY_SQL_EXPR} END)::int AS count_b,
+          COUNT(DISTINCT CASE WHEN pool = 'C' THEN ${CARD_IDENTITY_SQL_EXPR} END)::int AS count_c,
+          COUNT(DISTINCT CASE WHEN is_max_ovr = TRUE THEN ${CARD_IDENTITY_SQL_EXPR} END)::int AS max_ovr_count
         FROM pack_event_revision_players
         GROUP BY revision_id
       ) counts ON counts.revision_id = pe.active_revision_id
@@ -1041,7 +1160,7 @@ export async function getPublicPackEventBySlug(slug, options = {}) {
         `,
         [revision.id]
       );
-      const revPlayers = playersRes.rows || [];
+      const revPlayers = dedupeRevisionPlayerRows(playersRes.rows || []);
       players = revPlayers.map(formatRevisionPlayerRow);
       if (revPlayers.length > 0) {
         const hasAllPools = ['A', 'B', 'C'].every((p) => revPlayers.some((r) => r.pool === p));
@@ -1082,7 +1201,7 @@ export async function getActiveExtraTimePools(options = {}) {
       `,
       [rev.id]
     );
-    const rows = playersRes.rows || [];
+    const rows = dedupeRevisionPlayerRows(playersRes.rows || []);
     const totalWeight = rows.reduce((sum, r) => sum + Number(r.weight_ppm), 0);
     pools.push({
       id: rev.id,
@@ -1691,7 +1810,7 @@ export async function openExtraTimePick(
       `,
       [poolRev.id]
     );
-    const rows = playersRes.rows || [];
+    const rows = dedupeRevisionPlayerRows(playersRes.rows || []);
     const totalWeight = rows.reduce((sum, r) => sum + Number(r.weight_ppm), 0);
     const candidates = rows.map((r) => ({
       playerId: r.player_id,
@@ -3028,10 +3147,10 @@ export async function listAdminPackEvents(options = {}) {
       LEFT JOIN (
         SELECT
           revision_id,
-          COUNT(*) FILTER (WHERE pool = 'A')::int AS count_a,
-          COUNT(*) FILTER (WHERE pool = 'B')::int AS count_b,
-          COUNT(*) FILTER (WHERE pool = 'C')::int AS count_c,
-          COUNT(*) FILTER (WHERE is_max_ovr = TRUE)::int AS max_ovr_count
+          COUNT(DISTINCT CASE WHEN pool = 'A' THEN ${CARD_IDENTITY_SQL_EXPR} END)::int AS count_a,
+          COUNT(DISTINCT CASE WHEN pool = 'B' THEN ${CARD_IDENTITY_SQL_EXPR} END)::int AS count_b,
+          COUNT(DISTINCT CASE WHEN pool = 'C' THEN ${CARD_IDENTITY_SQL_EXPR} END)::int AS count_c,
+          COUNT(DISTINCT CASE WHEN is_max_ovr = TRUE THEN ${CARD_IDENTITY_SQL_EXPR} END)::int AS max_ovr_count
         FROM pack_event_revision_players
         GROUP BY revision_id
       ) counts ON counts.revision_id = pe.active_revision_id
@@ -3077,7 +3196,7 @@ export async function getAdminPackEvent(eventId, options = {}) {
       `,
       [activeRevisionRow.id]
     );
-    const revPlayers = playersRes.rows || [];
+    const revPlayers = dedupeRevisionPlayerRows(playersRes.rows || []);
     players = revPlayers.map(formatRevisionPlayerRow);
     if (['A', 'B', 'C'].every((p) => revPlayers.some((r) => r.pool === p))) {
       odds = buildEnginePoolsAndBreakdown(activeRevisionRow, revPlayers).breakdown;

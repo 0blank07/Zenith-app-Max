@@ -108,7 +108,7 @@ export function formatCardSourceLabel({ acquiredVia, eventName, draftLetter } = 
 
 /**
  * Canonical card identity ignoring tradable/untradable split so twin DB rows
- * (same player name, OVR, position, and event) collapse into a single card.
+ * (same player name, OVR, and event) collapse into a single card.
  */
 export function buildCardIdentityKey(card) {
   const snapshot = card?.cardSnapshot && typeof card.cardSnapshot === 'object' ? card.cardSnapshot : null;
@@ -116,15 +116,16 @@ export function buildCardIdentityKey(card) {
   const name = String(rawName)
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase();
   const ovr = Number(card?.ovr ?? snapshot?.ovr ?? 0);
-  const position = String(card?.position ?? snapshot?.position ?? '')
-    .trim()
-    .toUpperCase();
   const event = String(card?.eventName ?? card?.event ?? snapshot?.eventName ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase();
   if (!name || !(ovr > 0)) return '';
-  return `${name}|${ovr}|${position}|${event}`;
+  return `${name}|${ovr}|${event}`;
 }
