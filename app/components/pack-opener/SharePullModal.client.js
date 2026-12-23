@@ -233,13 +233,65 @@ export default function SharePullModal({
 
     await waitForShowcaseImages(target);
 
+    // Measure live image natural ratios before cloning so html2canvas receives
+    // exact pixel boxes instead of relying on partial object-fit / cqi support.
+    const liveArtMetrics = new Map();
+    const frameEl = target.querySelector('[data-art-frame="true"]');
+    const frameW = frameEl ? frameEl.clientWidth || 144 : 144;
+    const frameH = frameEl ? frameEl.clientHeight || 192 : 192;
+    target.querySelectorAll('img[data-art-role]').forEach((img) => {
+      const role = img.dataset.artRole;
+      if (!role || !img.naturalWidth || !img.naturalHeight) return;
+      const boxW = img.clientWidth || frameW;
+      const boxH = img.clientHeight || frameH;
+      const fit = img.dataset.artFit || 'cover';
+      const natW = img.naturalWidth;
+      const natH = img.naturalHeight;
+      const scale = fit === 'contain'
+        ? Math.min(boxW / natW, boxH / natH)
+        : Math.max(boxW / natW, boxH / natH);
+      const drawW = natW * scale;
+      const drawH = natH * scale;
+      const centerX = role === 'bg' || role === 'player' ? frameW / 2 : null;
+      const centerY = role === 'bg' || role === 'player' ? frameH / 2 : null;
+      liveArtMetrics.set(role, {
+        drawW,
+        drawH,
+        left: centerX !== null ? centerX - drawW / 2 : null,
+        top: centerY !== null ? centerY - drawH / 2 : null,
+        boxW,
+        boxH
+      });
+    });
+
     const html2canvas = (await import('html2canvas')).default;
     const canvas = await html2canvas(target, {
       backgroundColor: '#0B1016',
       scale: 2,
       useCORS: true,
       allowTaint: false,
-      logging: false
+      logging: false,
+      onclone: (_clonedDoc, clonedTarget) => {
+        clonedTarget.querySelectorAll('img[data-art-role]').forEach((clonedImg) => {
+          const role = clonedImg.dataset.artRole;
+          const m = role ? liveArtMetrics.get(role) : null;
+          if (!m) return;
+          clonedImg.style.maxWidth = 'none';
+          clonedImg.style.maxHeight = 'none';
+          clonedImg.style.objectFit = 'fill';
+          clonedImg.style.transform = 'none';
+          clonedImg.style.width = `${m.drawW}px`;
+          clonedImg.style.height = `${m.drawH}px`;
+          if (m.left !== null && m.top !== null) {
+            clonedImg.style.left = `${m.left}px`;
+            clonedImg.style.top = `${m.top}px`;
+          } else {
+            // Keep flags within their original square bounds cleanly.
+            clonedImg.style.width = `${m.boxW}px`;
+            clonedImg.style.height = `${m.boxH}px`;
+          }
+        });
+      }
     });
 
     const blob = await new Promise((resolve, reject) => {
@@ -431,11 +483,13 @@ export default function SharePullModal({
               </div>
 
               <div className={styles.shareCardMain}>
-                <div className={styles.shareCardArtFrame}>
+                <div className={styles.shareCardArtFrame} data-art-frame="true">
                   <img
                     src={bgUrl}
                     alt=""
                     className={styles.cardArtBg}
+                    data-art-role="bg"
+                    data-art-fit="cover"
                     crossOrigin="anonymous"
                     referrerPolicy="no-referrer"
                     loading="eager"
@@ -447,6 +501,8 @@ export default function SharePullModal({
                     src={playerUrl}
                     alt={normalized.name}
                     className={styles.cardArtPlayer}
+                    data-art-role="player"
+                    data-art-fit="contain"
                     crossOrigin="anonymous"
                     referrerPolicy="no-referrer"
                     loading="eager"
@@ -455,19 +511,19 @@ export default function SharePullModal({
                     onError={() => setPlayerFailed(true)}
                   />
                   <div
-                    className={styles.cardArtOvr}
+                    className={styles.shareArtOvr}
                     style={{ color: s.colorRating || '#FFFFFF' }}
                   >
                     {normalized.ovr || '--'}
                   </div>
                   <div
-                    className={styles.cardArtPos}
+                    className={styles.shareArtPos}
                     style={{ color: s.colorPosition || '#FFFFFF' }}
                   >
                     {normalized.position || 'FC'}
                   </div>
                   <div
-                    className={styles.cardArtName}
+                    className={styles.shareArtName}
                     style={{ color: s.colorName || '#FFFFFF' }}
                   >
                     {normalized.name}
@@ -476,9 +532,11 @@ export default function SharePullModal({
                     <img
                       src={nationUrl}
                       alt={s.nation || 'Nation'}
-                      className={`${styles.cardArtFlag} ${
-                        variant === 'normal' ? styles.cardArtNationNormal : styles.cardArtNationHero
+                      className={`${styles.shareArtFlag} ${
+                        variant === 'normal' ? styles.shareArtNationNormal : styles.shareArtNationHero
                       }`}
+                      data-art-role="nation"
+                      data-art-fit="cover"
                       crossOrigin="anonymous"
                       referrerPolicy="no-referrer"
                       loading="eager"
@@ -490,7 +548,9 @@ export default function SharePullModal({
                     <img
                       src={leagueUrl}
                       alt={s.league || 'League'}
-                      className={`${styles.cardArtFlag} ${styles.cardArtLeagueNormal}`}
+                      className={`${styles.shareArtFlag} ${styles.shareArtLeagueNormal}`}
+                      data-art-role="league"
+                      data-art-fit="cover"
                       crossOrigin="anonymous"
                       referrerPolicy="no-referrer"
                       loading="eager"
@@ -502,9 +562,11 @@ export default function SharePullModal({
                     <img
                       src={clubUrl}
                       alt={s.club || 'Club'}
-                      className={`${styles.cardArtFlag} ${
-                        variant === 'normal' ? styles.cardArtClubNormal : styles.cardArtClubHero
+                      className={`${styles.shareArtFlag} ${
+                        variant === 'normal' ? styles.shareArtClubNormal : styles.shareArtClubHero
                       }`}
+                      data-art-role="club"
+                      data-art-fit="cover"
                       crossOrigin="anonymous"
                       referrerPolicy="no-referrer"
                       loading="eager"

@@ -5338,75 +5338,90 @@
 .shareCardArtFrame {
   position: relative;
   width: 144px;
-  aspect-ratio: 3 / 4;
+  height: 192px;
   flex-shrink: 0;
   border-radius: 10px;
   overflow: hidden;
   background: transparent;
-  container-type: inline-size;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 .shareArtOvr {
   position: absolute;
-  top: 10%;
-  left: 14%;
+  top: 21px;
+  left: 8px;
+  width: 48px;
+  font-family: "CruyffSans", sans-serif;
   font-size: 23px;
-  font-weight: 900;
+  font-weight: 800;
   line-height: 1;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+  text-align: center;
+  z-index: 3;
 }
 
 .shareArtPos {
   position: absolute;
-  top: 25%;
-  left: 14%;
-  font-size: 11px;
-  font-weight: 800;
+  top: 46px;
+  left: 8px;
+  width: 48px;
+  font-family: "CruyffSans", sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
   line-height: 1;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+  text-align: center;
+  z-index: 3;
 }
 
 .shareArtName {
   position: absolute;
-  left: 6%;
-  right: 6%;
-  bottom: 18%;
-  font-size: 11.5px;
+  left: 7px;
+  right: 7px;
+  bottom: 54px;
+  font-family: "CruyffSans", sans-serif;
+  font-size: 14px;
   font-weight: 800;
+  text-transform: uppercase;
   text-align: center;
+  letter-spacing: -0.01em;
+  line-height: 1;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
-}
-
-.shareArtFlags {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 7%;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 5px;
+  z-index: 3;
 }
 
 .shareArtFlag {
-  width: 16px;
-  height: 16px;
-  object-fit: contain;
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  object-fit: cover;
+  border-radius: 3px;
+  z-index: 3;
 }
 
-.shareArtUntradable {
-  position: absolute;
-  top: 8%;
-  right: 10%;
-  width: 16px;
-  height: 16px;
-  object-fit: contain;
+.shareArtNationHero {
+  bottom: 29px;
+  left: 36px;
+}
+
+.shareArtClubHero {
+  bottom: 27px;
+  left: 86px;
+}
+
+.shareArtNationNormal {
+  bottom: 29px;
+  left: 29px;
+}
+
+.shareArtLeagueNormal {
+  bottom: 29px;
+  left: 63px;
+}
+
+.shareArtClubNormal {
+  bottom: 29px;
+  left: 101px;
 }
 
 .shareCardMetaCol {
