@@ -149,7 +149,12 @@ function getPlayerType(player) {
 function normalizeWatchlistPlayer(player) {
   const parsedPlayer = player && typeof player === 'object' ? player : {};
   const playerId = getPlayerId(parsedPlayer);
-  const recordId = toText(parsedPlayer.record_id || parsedPlayer.recordId || parsedPlayer.id);
+  const rawId = toText(parsedPlayer.id);
+  const recordId = toText(
+    parsedPlayer.record_id ||
+      parsedPlayer.recordId ||
+      (rawId && rawId !== playerId ? rawId : '')
+  );
   const uniqueId = getPlayerUniqueId(parsedPlayer);
   const parsedUnique = parseUniqueId(uniqueId);
   return {

@@ -10,6 +10,7 @@ import {
   normalizeExportAssetUrl
 } from '../squad-export-media';
 import { formatOddsCombined, normalizeCardData } from './CardActionLinks';
+import { lockBodyScroll } from './modal-scroll-lock';
 import styles from './PackOpener.module.css';
 
 const FOCUSABLE_SELECTOR = [
@@ -166,8 +167,7 @@ export default function SharePullModal({
     prevFocusRef.current = document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const releaseScrollLock = lockBodyScroll();
 
     const focusTimer = window.setTimeout(() => {
       closeBtnRef.current?.focus();
@@ -176,6 +176,7 @@ export default function SharePullModal({
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') {
         event.preventDefault();
+        event.stopPropagation();
         if (typeof onMenuClickRef.current === 'function') onMenuClickRef.current();
         onCloseRef.current?.();
         return;
@@ -205,7 +206,7 @@ export default function SharePullModal({
     return () => {
       window.clearTimeout(focusTimer);
       document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = prevOverflow;
+      releaseScrollLock();
       if (prevFocusRef.current && prevFocusRef.current.isConnected) {
         prevFocusRef.current.focus();
       }
@@ -382,7 +383,7 @@ export default function SharePullModal({
 
   return (
     <div
-      className={styles.modalBackdrop}
+      className={`${styles.modalBackdrop} ${styles.shareModalBackdrop}`}
       role="presentation"
       onPointerDown={(e) => {
         if (e.target === e.currentTarget) {

@@ -857,6 +857,7 @@ export default function PackOpenerApp({
         onToggleSound={handleToggleSound}
         onToggleAnimations={handleToggleAnimations}
         renderCardActions={effectiveRenderCardActions}
+        suspended={Boolean(shareCard)}
         onClose={() => setLastOpenResult(null)}
         onMenuClick={playMenuClick}
       />
@@ -917,6 +918,7 @@ export default function PackOpenerApp({
           onClaimSuccess={handleExtraTimeClaimSuccess}
           onMenuClick={playMenuClick}
           renderCardActions={effectiveRenderCardActions}
+          revealSuspended={Boolean(shareCard)}
           exchangeSlot={(
             <ExchangePanel
               events={eventsByView?.latest || []}
@@ -934,6 +936,7 @@ export default function PackOpenerApp({
               onExchangeSuccess={handleExchangeSuccess}
               onMenuClick={playMenuClick}
               renderCardActions={effectiveRenderCardActions}
+              revealSuspended={Boolean(shareCard)}
               serverOffsetMs={serverOffsetMs}
               incomingHandoff={exchangeHandoff}
               onClearHandoff={handleClearExchangeHandoff}

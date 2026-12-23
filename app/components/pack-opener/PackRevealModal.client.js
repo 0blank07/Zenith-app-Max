@@ -6,6 +6,7 @@ import {
   getPositionGroupPriority
 } from '../../../src/lib/pack-opener/constants.mjs';
 import { selectWalkoutCard } from '../../../src/lib/pack-opener/engine.mjs';
+import { lockBodyScroll } from './modal-scroll-lock';
 import { PackCardArt } from './PackCardArt';
 import styles from './PackOpener.module.css';
 
@@ -168,6 +169,7 @@ export default function PackRevealModal({
   onToggleSound,
   onToggleAnimations,
   renderCardActions = null,
+  suspended = false,
   onClose,
   onMenuClick
 }) {
@@ -358,8 +360,9 @@ export default function PackRevealModal({
     }
   }, [animationsEnabled, clearRevealTimers, onMenuClick, onToggleAnimations, phase, stopRevealAudio]);
 
-  // Body scroll lock, focus save/restore, focus trap, and Escape handling.
-  // Kept independent of `phase` so transitions never abort active timers or audio.
+  // Ref-counted body scroll lock, focus save/restore, and timer/audio cleanup.
+  // Kept independent of `phase` and `suspended` so stacked modals preserve
+  // saved focus and active reveal state underneath.
   useEffect(() => {
     if (!open || !hasPulls) return undefined;
 
@@ -367,8 +370,7 @@ export default function PackRevealModal({
       ? document.activeElement
       : null;
 
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const releaseScrollLock = lockBodyScroll();
 
     const focusTimer = window.setTimeout(() => {
       if (primaryBtnRef.current) {
@@ -378,6 +380,22 @@ export default function PackRevealModal({
         (focusables[0] || dialogRef.current).focus();
       }
     }, 0);
+
+    return () => {
+      window.clearTimeout(focusTimer);
+      releaseScrollLock();
+      clearRevealTimers();
+      stopRevealAudio();
+      if (previousFocusRef.current && previousFocusRef.current.isConnected) {
+        previousFocusRef.current.focus();
+      }
+      previousFocusRef.current = null;
+    };
+  }, [clearRevealTimers, hasPulls, open, stopRevealAudio]);
+
+  // Escape & focus-trap listener detached while a higher modal (e.g. SharePullModal) is open.
+  useEffect(() => {
+    if (!open || !hasPulls || suspended) return undefined;
 
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') {
@@ -413,21 +431,13 @@ export default function PackRevealModal({
 
     document.addEventListener('keydown', handleKeyDown);
     return () => {
-      window.clearTimeout(focusTimer);
       document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = prevOverflow;
-      clearRevealTimers();
-      stopRevealAudio();
-      if (previousFocusRef.current && previousFocusRef.current.isConnected) {
-        previousFocusRef.current.focus();
-      }
-      previousFocusRef.current = null;
     };
-  }, [clearRevealTimers, hasPulls, open, stopRevealAudio]);
+  }, [hasPulls, open, suspended]);
 
   // Keep focus anchored cleanly if a phase button unmounts into summary/reduced view.
   useEffect(() => {
-    if (!open || !hasPulls) return;
+    if (!open || !hasPulls || suspended) return;
     const active = document.activeElement;
     if (!dialogRef.current || (active && dialogRef.current.contains(active))) return;
     if (primaryBtnRef.current) {
@@ -435,7 +445,7 @@ export default function PackRevealModal({
     } else {
       dialogRef.current.focus();
     }
-  }, [beat, hasPulls, open, phase]);
+  }, [beat, hasPulls, open, phase, suspended]);
 
   if (!open || !hasPulls || !heroCard) {
     return null;
@@ -463,7 +473,7 @@ export default function PackRevealModal({
       className={styles.modalBackdrop}
       role="presentation"
       onPointerDown={(e) => {
-        if (e.target === e.currentTarget && isSummary) {
+        if (!suspended && e.target === e.currentTarget && isSummary) {
           handleCloseModal();
         }
       }}

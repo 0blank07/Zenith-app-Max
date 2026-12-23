@@ -325,6 +325,7 @@ export default function ExtraTimeTab({
   onClaimSuccess,
   onMenuClick,
   renderCardActions = null,
+  revealSuspended = false,
   exchangeSlot = null,
   poolsLoading = false,
   poolsError = '',
@@ -1056,6 +1057,7 @@ export default function ExtraTimeTab({
         onToggleSound={onToggleSound}
         onToggleAnimations={onToggleAnimations}
         renderCardActions={renderCardActions}
+        suspended={revealSuspended}
         onClose={() => setCelebrationData(null)}
         onMenuClick={onMenuClick}
       />

@@ -169,7 +169,7 @@ function buildWatchlistRecord(normalized, uniqueId) {
     player_id: normalized.playerId,
     record_id: normalized.recordId,
     playerid: normalized.playerId,
-    id: normalized.recordId || normalized.playerId,
+    ...(normalized.recordId ? { id: normalized.recordId } : {}),
     name: normalized.name,
     position: normalized.position,
     team: normalized.club,

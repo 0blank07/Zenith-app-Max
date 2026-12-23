@@ -289,6 +289,7 @@ export default function ExchangePanel({
   onExchangeSuccess,
   onMenuClick,
   renderCardActions = null,
+  revealSuspended = false,
   serverOffsetMs = 0,
   incomingHandoff = null,
   onClearHandoff
@@ -979,6 +980,7 @@ export default function ExchangePanel({
         onToggleSound={onToggleSound}
         onToggleAnimations={onToggleAnimations}
         renderCardActions={renderCardActions}
+        suspended={revealSuspended}
         onClose={() => setCelebrationData(null)}
         onMenuClick={onMenuClick}
       />

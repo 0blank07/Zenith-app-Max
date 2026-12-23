@@ -4807,6 +4807,10 @@
 
 /* ---------- Share Pull Modal & Showcase Card ---------- */
 
+.shareModalBackdrop {
+  z-index: 220;
+}
+
 .shareDialog {
   width: min(640px, 100%);
 }
