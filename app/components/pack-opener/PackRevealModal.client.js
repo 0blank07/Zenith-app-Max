@@ -42,8 +42,8 @@ function resolveRevealTier(card, explicitTier) {
     return explicitTier;
   }
   const pool = String(card?.pool || '').toUpperCase();
-  if (pool === 'A' || pool === 'MAX') return 'A';
-  if (pool === 'B' || pool === 'ET') return 'B';
+  if (pool === 'A' || pool === 'MAX' || pool === 'ET') return 'A';
+  if (pool === 'B') return 'B';
   return 'C';
 }
 
@@ -229,8 +229,15 @@ export default function PackRevealModal({
     return indexed;
   }, [hasPulls, safePulls, walkout]);
 
-  const [phase, setPhase] = useState('sealed');
-  const [beat, setBeat] = useState('idle');
+  const initialSingleReveal = open && hasPulls && mode === 'single';
+  const [phase, setPhase] = useState(() => (
+    initialSingleReveal ? (animationsEnabled ? 'revealing' : 'reduced') : 'sealed'
+  ));
+  const [beat, setBeat] = useState(() => (
+    initialSingleReveal
+      ? (animationsEnabled ? (revealTier === 'A' ? 'stage' : revealTier === 'B' ? 'anticipation' : 'card') : 'settled')
+      : 'idle'
+  ));
   phaseRef.current = phase;
 
   const clearRevealTimers = useCallback(() => {

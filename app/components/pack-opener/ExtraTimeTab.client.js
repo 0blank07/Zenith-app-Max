@@ -657,12 +657,12 @@ export default function ExtraTimeTab({
         key: `et-claim:${pickId}:${chosenId}`,
         title: getPoolDisplayTitle(poolType),
         subtitle: 'Player Pick Claimed',
-        tier: poolType === 'top50' ? 'A' : 'B',
+        tier: POOL_META[poolType]?.celebrationTier || 'A',
         pulls: [celebrationPull]
       });
 
       if (hapticsEnabled && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-        navigator.vibrate(poolType === 'top50' ? [30, 40, 30] : 22);
+        navigator.vibrate([30, 40, 30]);
       }
     } finally {
       isClaimingRef.current = false;
@@ -1045,13 +1045,14 @@ export default function ExtraTimeTab({
 
       {/* Single-Card Celebration Reveal Modal */}
       <PackRevealModal
+        key={celebrationData?.key || 'et-celebration-closed'}
         open={Boolean(celebrationData)}
         revealKey={celebrationData?.key || ''}
         mode="single"
         title={celebrationData?.title || 'Extra Time Pick'}
         subtitle={celebrationData?.subtitle || 'Player Pick Claimed'}
         pulls={celebrationData?.pulls || []}
-        celebrationTier={celebrationData?.tier || 'B'}
+        celebrationTier={celebrationData?.tier || 'A'}
         soundMuted={soundMuted}
         animationsEnabled={animationsEnabled}
         audioManager={audioManager}
