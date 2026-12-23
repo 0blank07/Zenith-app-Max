@@ -33,7 +33,7 @@ const POOL_META = Object.freeze({
     title: 'Extra Time Top 100',
     shortTitle: 'Top 100',
     tagline: 'Expanded top 100 player pool · 4-choose-1 interactive pick',
-    celebrationTier: 'B',
+    celebrationTier: 'A',
     accentClass: 'top100'
   })
 });

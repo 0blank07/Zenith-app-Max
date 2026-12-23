@@ -294,17 +294,17 @@ export default function PackRevealModal({
       setBeat('stage');
       audioManagerRef.current?.unlock?.();
       audioManagerRef.current?.play?.('poolA');
-      queue(() => setBeat('nation'), 600);
-      queue(() => setBeat('position'), 1300);
-      queue(() => setBeat('club'), 2000);
-      queue(() => setBeat('card'), 2700);
-      queue(() => setBeat('settled'), 3500);
+      queue(() => setBeat('nation'), 900);
+      queue(() => setBeat('position'), 1900);
+      queue(() => setBeat('club'), 2900);
+      queue(() => setBeat('card'), 4000);
+      queue(() => setBeat('settled'), 5200);
     } else if (revealTier === 'B') {
       setBeat('anticipation');
       audioManagerRef.current?.unlock?.();
       audioManagerRef.current?.play?.('normalReveal');
-      queue(() => setBeat('card'), 850);
-      queue(() => setBeat('settled'), 1600);
+      queue(() => setBeat('card'), 1200);
+      queue(() => setBeat('settled'), 2200);
     } else {
       setBeat('card');
       audioManagerRef.current?.unlock?.();

@@ -1,3 +1,4 @@
+import { buildCardIdentityKey } from '../../pack-opener/constants.mjs';
 import { getBlogPool } from '../blog/db.mjs';
 import { getPlayerSlugResolverPool } from '../player-seo-contract.mjs';
 import { buildCardSnapshot } from './card-snapshot.mjs';
@@ -148,19 +149,21 @@ export async function loadSourceEventPlayers(
     [trimmedEvent]
   );
 
-  // Dedupe by playerId while preferring rows with complete artwork.
+  // Dedupe by playerId AND canonical card identity (collapses Tradable + Untradable twins).
+  // Prefer complete artwork, then tradable card over untradable twin.
+  const preferEntry = (existing, candidate) => {
+    if (existing.missingArtwork && !candidate.missingArtwork) return candidate;
+    if (!existing.missingArtwork && candidate.missingArtwork) return existing;
+    if (existing.isUntradable && !candidate.isUntradable) return candidate;
+    return existing;
+  };
   const dedupedMap = new Map();
   for (const row of playerResult.rows || []) {
     const entry = normalizePlayerEntry(row);
     if (!entry.playerId) continue;
-    const existing = dedupedMap.get(entry.playerId);
-    if (!existing) {
-      dedupedMap.set(entry.playerId, entry);
-      continue;
-    }
-    if (existing.missingArtwork && !entry.missingArtwork) {
-      dedupedMap.set(entry.playerId, entry);
-    }
+    const key = buildCardIdentityKey(entry) || `id:${entry.playerId}`;
+    const existing = dedupedMap.get(key);
+    dedupedMap.set(key, existing ? preferEntry(existing, entry) : entry);
   }
 
   const earlierDraftMap = {};
@@ -240,6 +243,8 @@ export async function loadTopRankedPlayers({ limit = 50 } = {}, options = {}) {
   }
 
   const playerPool = resolvePlayerPool(options);
+  // Overfetch so collapsing Tradable + Untradable twin cards still yields a full top-N pool.
+  const fetchLimit = Math.min(500, safeLimit * 3);
   const result = await playerPool.query(
     `
       SELECT *
@@ -257,15 +262,17 @@ export async function loadTopRankedPlayers({ limit = 50 } = {}, options = {}) {
       ORDER BY ovr DESC, date_added DESC NULLS LAST, player_id::text ASC
       LIMIT $1
     `,
-    [safeLimit]
+    [fetchLimit]
   );
 
   const dedupedMap = new Map();
   for (const row of result.rows || []) {
     const entry = normalizePlayerEntry(row);
     if (!entry.playerId || entry.missingArtwork) continue;
-    if (!dedupedMap.has(entry.playerId)) {
-      dedupedMap.set(entry.playerId, entry);
+    const key = buildCardIdentityKey(entry) || `id:${entry.playerId}`;
+    const existing = dedupedMap.get(key);
+    if (!existing || (existing.isUntradable && !entry.isUntradable)) {
+      dedupedMap.set(key, entry);
     }
   }
 

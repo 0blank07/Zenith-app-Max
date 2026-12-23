@@ -1,4 +1,4 @@
-import { PPM_SCALE, getPositionGroupPriority } from './constants.mjs';
+import { PPM_SCALE, buildCardIdentityKey, getPositionGroupPriority } from './constants.mjs';
 
 const UINT32_RANGE = 0x1_0000_0000;
 const POOLS = Object.freeze(['A', 'B', 'C']);
@@ -327,7 +327,8 @@ export function sampleExtraTimeChoices({ candidates, pickCount = 4, randFloat = 
     throw new TypeError('randFloat must be a function');
   }
 
-  const seen = new Set();
+  const seenIds = new Set();
+  const seenCards = new Set();
   const remaining = [];
   for (let i = 0; i < candidates.length; i += 1) {
     const candidate = candidates[i];
@@ -341,8 +342,10 @@ export function sampleExtraTimeChoices({ candidates, pickCount = 4, randFloat = 
     if (!Number.isFinite(candidate.weightPpm) || candidate.weightPpm <= 0) {
       throw new RangeError(`candidates[${i}].weightPpm must be a positive finite number`);
     }
-    if (seen.has(idKey)) continue;
-    seen.add(idKey);
+    const cardKey = buildCardIdentityKey(candidate);
+    if (seenIds.has(idKey) || (cardKey && seenCards.has(cardKey))) continue;
+    seenIds.add(idKey);
+    if (cardKey) seenCards.add(cardKey);
     remaining.push(candidate);
   }
 
