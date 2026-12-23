@@ -1677,7 +1677,7 @@
 
 /* ---------- Focus & Reduced Motion ---------- */
 
-.pageMain :where(button, a, summary):focus-visible {
+.pageMain :where(button, a, summary, input, select):focus-visible {
   outline: 2px solid #00C2A8;
   outline-offset: 2px;
 }
@@ -2641,7 +2641,9 @@
 }
 
 .exchangeSlotWrap {
-  margin-top: 4px;
+  margin-top: 10px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 /* Extra Time Odds & Pick Modals */
@@ -3080,5 +3082,1209 @@
 
   .revealBeatCard {
     min-height: 180px;
+  }
+}
+
+/* ---------- Guest Import Banner ---------- */
+
+.guestImportBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 12px 15px;
+  border-radius: 13px;
+  border: 1px solid rgba(0, 194, 168, 0.48);
+  background: linear-gradient(135deg, rgba(0, 194, 168, 0.14), rgba(20, 24, 28, 0.96));
+  color: #E6EEF2;
+  font-size: 13px;
+}
+
+.guestImportCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.guestImportTitleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 9px;
+}
+
+.guestImportBadge,
+.guestImportBadgeSuccess {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.guestImportBadge {
+  background: rgba(0, 194, 168, 0.22);
+  border: 1px solid rgba(0, 194, 168, 0.52);
+  color: #5EEAD4;
+}
+
+.guestImportBadgeSuccess {
+  background: rgba(59, 214, 113, 0.22);
+  border: 1px solid rgba(59, 214, 113, 0.52);
+  color: #86EFAC;
+  align-self: flex-start;
+}
+
+.guestImportHeadline {
+  font-size: 13.5px;
+  color: #FFFFFF;
+}
+
+.guestImportSub {
+  font-size: 12px;
+  color: #C7D1D9;
+}
+
+.guestImportError {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #FFC9C9;
+}
+
+.guestImportActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.guestImportBtn {
+  min-height: 38px;
+  padding: 7px 14px;
+}
+
+/* ---------- Shared Controls (Collection & Exchange) ---------- */
+
+.secondaryActionBtn {
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(0, 194, 168, 0.45);
+  background: rgba(0, 194, 168, 0.12);
+  color: #5EEAD4;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.secondaryActionBtn:hover:not(:disabled) {
+  background: rgba(0, 194, 168, 0.22);
+  color: #FFFFFF;
+}
+
+.secondaryActionBtn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.dangerBtn {
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 107, 107, 0.55);
+  background: rgba(255, 107, 107, 0.18);
+  color: #FFD1D1;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dangerBtn:hover:not(:disabled) {
+  background: rgba(255, 107, 107, 0.3);
+  color: #FFFFFF;
+}
+
+.dangerBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ghostBtn {
+  min-height: 34px;
+  padding: 6px 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.04);
+  color: #DCE6ED;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ghostBtn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  color: #FFFFFF;
+}
+
+.ghostBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.filterInput,
+.filterSelect,
+.ovrInput {
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #0E1216;
+  color: #E6EEF2;
+  font-size: 12.5px;
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.filterInput::placeholder,
+.ovrInput::placeholder {
+  color: #7D8994;
+}
+
+.filterSelect option {
+  background: #14181C;
+  color: #E6EEF2;
+}
+
+.inlineInfoNote {
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(0, 194, 168, 0.34);
+  background: rgba(0, 194, 168, 0.1);
+  color: #CCFBF1;
+  font-size: 12.5px;
+}
+
+.poolBadgeET {
+  background: rgba(168, 85, 247, 0.18);
+  border-color: rgba(168, 85, 247, 0.48);
+  color: #E9D5FF;
+}
+
+.emptyText {
+  margin: 0;
+}
+
+/* ---------- My Collection Tab ---------- */
+
+.collectionSection {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.collectionHeaderCard {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #14181C;
+}
+
+.collectionHeaderTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+
+.collectionTitleGroup {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.collectionHeaderIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: rgba(0, 194, 168, 0.14);
+  border: 1px solid rgba(0, 194, 168, 0.38);
+  color: #5EEAD4;
+  flex-shrink: 0;
+}
+
+.collectionTitle {
+  margin: 0;
+  font-size: clamp(18px, 2.2vw, 22px);
+  font-weight: 800;
+  color: #FFFFFF;
+}
+
+.collectionSubtitle {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: #98A0A6;
+}
+
+.collectionCapBox {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 180px;
+  flex: 0 1 230px;
+}
+
+.collectionCapTextRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+}
+
+.collectionCapLabel {
+  color: #98A0A6;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 10.5px;
+}
+
+.collectionCapCount {
+  color: #FFFFFF;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.capTextWarn {
+  color: #FFE08A;
+}
+
+.capTextFull {
+  color: #FF8787;
+}
+
+.collectionCapTrack {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+}
+
+.collectionCapFill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #00C2A8, #5EEAD4);
+}
+
+.capFillWarn {
+  background: linear-gradient(90deg, #D99B26, #FFE08A);
+}
+
+.capFillFull {
+  background: linear-gradient(90deg, #EF4444, #FF8787);
+}
+
+.collectionToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.sortGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.toolbarLabel {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #98A0A6;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.collectionBulkTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.toggleCheckLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #DCE6ED;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cardCheckboxInput {
+  width: 17px;
+  height: 17px;
+  accent-color: #00C2A8;
+  cursor: pointer;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.collectionFilters {
+  display: grid;
+  grid-template-columns: minmax(170px, 1.4fr) repeat(4, minmax(120px, 1fr)) auto minmax(130px, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.ovrRangeGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ovrInput {
+  width: 72px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ovrDash {
+  color: #7D8994;
+  font-size: 12px;
+}
+
+.selectionBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(0, 194, 168, 0.5);
+  background: linear-gradient(135deg, rgba(0, 194, 168, 0.16), #14181C);
+  position: sticky;
+  top: 8px;
+  z-index: 25;
+}
+
+.selectionSummary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #FFFFFF;
+}
+
+.selectionHint {
+  font-size: 12px;
+  color: #C7D1D9;
+}
+
+.selectionActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.resultsMeta {
+  font-size: 12px;
+  color: #98A0A6;
+  font-variant-numeric: tabular-nums;
+}
+
+.collectionGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 12px;
+}
+
+.collectionCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #14181C;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.collectionCardDup {
+  border-color: rgba(245, 196, 81, 0.42);
+  background: linear-gradient(180deg, rgba(245, 196, 81, 0.06), #14181C 45%);
+}
+
+.collectionCardSelected {
+  border-color: #00C2A8;
+  box-shadow: 0 0 0 1px rgba(0, 194, 168, 0.55);
+  background: linear-gradient(180deg, rgba(0, 194, 168, 0.14), #14181C 52%);
+}
+
+.collectionCardTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cardSelectLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.poolMiniTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 9.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.dupCountBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(245, 196, 81, 0.22);
+  border: 1px solid rgba(245, 196, 81, 0.55);
+  color: #FFE08A;
+  font-size: 10.5px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.collectionCardArt {
+  display: flex;
+  justify-content: center;
+}
+
+.collectionCardBody {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.collectionCardName {
+  margin: 0;
+  max-width: 100%;
+  font-size: 13px;
+  font-weight: 800;
+  color: #FFFFFF;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.collectionCardMeta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px;
+  font-size: 11px;
+  color: #C7D1D9;
+  font-variant-numeric: tabular-nums;
+}
+
+.cardSourceBadge {
+  max-width: 100%;
+  padding: 2px 7px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(255, 255, 255, 0.05);
+  color: #93C5FD;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.collectionTimestamp {
+  font-size: 10.5px;
+  color: #7D8994;
+  font-variant-numeric: tabular-nums;
+}
+
+.collectionCardFooter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.injectedCardActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+
+.cardRemoveBtn {
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 107, 107, 0.34);
+  background: rgba(255, 107, 107, 0.08);
+  color: #FFC9C9;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cardRemoveBtn:hover:not(:disabled) {
+  background: rgba(255, 107, 107, 0.22);
+  border-color: rgba(255, 107, 107, 0.6);
+  color: #FFFFFF;
+}
+
+.cardRemoveBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ---------- Undo / Status Toast ---------- */
+
+.undoToast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 180;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: min(480px, calc(100vw - 24px));
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(0, 194, 168, 0.56);
+  background: rgba(16, 22, 28, 0.97);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+  color: #FFFFFF;
+  font-size: 13px;
+  box-sizing: border-box;
+}
+
+.toastSuccess {
+  border-color: rgba(59, 214, 113, 0.58);
+}
+
+.toastError {
+  border-color: rgba(255, 107, 107, 0.65);
+  background: rgba(34, 16, 18, 0.97);
+  color: #FFE3E3;
+}
+
+.undoToastText {
+  min-width: 0;
+  flex: 1 1 auto;
+  line-height: 1.35;
+}
+
+.undoCountdown {
+  color: #5EEAD4;
+  font-variant-numeric: tabular-nums;
+}
+
+.undoToastActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.undoBtn {
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: 8px;
+  border: 1px solid #00C2A8;
+  background: #00C2A8;
+  color: #071316;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.undoBtn:hover:not(:disabled) {
+  background: #0ED6BC;
+}
+
+.undoBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.undoDismissBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #DCE6ED;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* ---------- Cross-Event Exchange Panel ---------- */
+
+.exchangeSection {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #14181C;
+  box-sizing: border-box;
+}
+
+.exchangeHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+
+.rewardEventField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 210px;
+  flex: 0 1 280px;
+}
+
+.rewardEventLabel {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #5EEAD4;
+}
+
+.recipeGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.recipeCard {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px 13px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #0F1317;
+  color: #E6EEF2;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.recipeCard:hover:not(:disabled) {
+  border-color: rgba(0, 194, 168, 0.45);
+  background: #171D23;
+}
+
+.recipeCardActive {
+  border-color: #00C2A8;
+  background: linear-gradient(135deg, rgba(0, 194, 168, 0.16), #0F1317);
+  box-shadow: inset 3px 0 0 #00C2A8;
+}
+
+.recipeCardDisabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.recipeCardTop {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.recipeTitle {
+  font-size: 14px;
+  font-weight: 800;
+  color: #FFFFFF;
+}
+
+.confirmRequiredTag {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(245, 196, 81, 0.18);
+  border: 1px solid rgba(245, 196, 81, 0.45);
+  color: #FFE08A;
+  font-size: 9.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.recipeCost {
+  font-size: 12px;
+  color: #C7D1D9;
+}
+
+.recipeReward {
+  font-size: 12px;
+  font-weight: 700;
+  color: #5EEAD4;
+}
+
+.recipeDisabledReason {
+  margin-top: 2px;
+  font-size: 11px;
+  color: #FFB86B;
+  font-weight: 600;
+}
+
+.exchangeSlotsArea {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.maxOvrSlotGroups {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr);
+  gap: 10px;
+}
+
+.exchangeSlotGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: #0E1216;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  min-width: 0;
+}
+
+.slotGroupA {
+  border-color: rgba(245, 196, 81, 0.4);
+}
+
+.slotGroupB {
+  border-color: rgba(77, 168, 255, 0.36);
+}
+
+.slotGroupC {
+  border-color: rgba(152, 160, 166, 0.32);
+}
+
+.exchangeSlotGroupHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.exchangeSlotGroupTitle {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #FFFFFF;
+  font-variant-numeric: tabular-nums;
+}
+
+.exchangeReadyPill,
+.exchangeNeededPill {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+
+.exchangeReadyPill {
+  background: rgba(59, 214, 113, 0.2);
+  color: #86EFAC;
+}
+
+.exchangeNeededPill {
+  background: rgba(255, 255, 255, 0.08);
+  color: #C7D1D9;
+}
+
+.exchangeSlotsRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.exchangeFilledSlot {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  max-width: 160px;
+  padding: 4px 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(0, 194, 168, 0.5);
+  background: rgba(0, 194, 168, 0.14);
+  color: #FFFFFF;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.exchangeFilledSlot:hover {
+  background: rgba(255, 107, 107, 0.18);
+  border-color: rgba(255, 107, 107, 0.5);
+}
+
+.exchangeSlotOvr {
+  font-weight: 900;
+  color: #FFE08A;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.exchangeSlotName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.exchangeSlotX {
+  color: #C7D1D9;
+  font-size: 14px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.exchangeEmptySlot {
+  width: 58px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px dashed rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.02);
+  color: #7D8994;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.exchangeActionsBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+
+.exchangeActionLeft {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.eligibleCountText {
+  font-size: 12px;
+  color: #98A0A6;
+  font-variant-numeric: tabular-nums;
+}
+
+.exchangeSubmitBtn {
+  min-width: 210px;
+}
+
+.fodderArea {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.maxOvrFodderSplit {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.fodderGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fodderGroupHeading {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  color: #FFFFFF;
+}
+
+.fodderGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px;
+}
+
+.fodderCard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 6px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: #0F1317;
+  color: #E6EEF2;
+  cursor: pointer;
+  min-width: 0;
+  text-align: center;
+}
+
+.fodderCard:hover {
+  border-color: rgba(0, 194, 168, 0.45);
+}
+
+.fodderCardSelected {
+  border-color: #00C2A8;
+  background: linear-gradient(180deg, rgba(0, 194, 168, 0.18), #0F1317 65%);
+  box-shadow: 0 0 0 1px rgba(0, 194, 168, 0.5);
+}
+
+.fodderCheckBadge {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  z-index: 2;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: #00C2A8;
+  color: #071316;
+  font-size: 9px;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.fodderName {
+  max-width: 100%;
+  font-size: 11px;
+  font-weight: 700;
+  color: #FFFFFF;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fodderMeta {
+  font-size: 10px;
+  color: #98A0A6;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Exchange Confirm Modal ---------- */
+
+.exchangeConfirmDialog {
+  width: min(580px, 100%);
+}
+
+.exchangeConfirmNote {
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(245, 196, 81, 0.45);
+  background: rgba(245, 196, 81, 0.1);
+  color: #FFE8B0;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.exchangeConfirmList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.exchangeConfirmRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 12.5px;
+}
+
+.exchangeConfirmName {
+  color: #FFFFFF;
+  font-weight: 700;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.exchangeConfirmMeta {
+  color: #C7D1D9;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.exchangeConfirmBtns {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------- Collection & Exchange Responsive ---------- */
+
+@media (max-width: 1100px) {
+  .collectionFilters {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .maxOvrSlotGroups,
+  .maxOvrFodderSplit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 767px) {
+  .guestImportActions {
+    width: 100%;
+  }
+
+  .guestImportBtn {
+    flex: 1 1 auto;
+  }
+
+  .collectionHeaderCard,
+  .exchangeSection {
+    padding: 12px;
+  }
+
+  .collectionCapBox {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+
+  .collectionFilters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ovrRangeGroup {
+    grid-column: 1 / -1;
+  }
+
+  .ovrInput {
+    flex: 1 1 0;
+    width: 0;
+  }
+
+  .collectionGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .collectionCard {
+    padding: 8px;
+  }
+
+  .selectionBar {
+    position: static;
+  }
+
+  .selectionActions {
+    width: 100%;
+  }
+
+  .selectionActions > button {
+    flex: 1 1 auto;
+  }
+
+  .recipeGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .exchangeSubmitBtn {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .rewardEventField {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+
+  .fodderGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .exchangeConfirmBtns {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .undoToast {
+    bottom: calc(var(--zenith-mobile-nav-height, calc(65px + env(safe-area-inset-bottom, 0px))) + 118px);
   }
 }

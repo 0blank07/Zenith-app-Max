@@ -15,8 +15,11 @@ import {
   openDraftPacksRequest
 } from './api-client';
 import { createPackAudioManager } from './audio';
+import CollectionTab from './CollectionTab.client';
 import DraftsTab from './DraftsTab.client';
+import ExchangePanel from './ExchangePanel.client';
 import ExtraTimeTab from './ExtraTimeTab.client';
+import GuestImportBanner from './GuestImportBanner.client';
 import {
   guestOpenDraftPacks,
   loadGuestState,
@@ -137,6 +140,8 @@ export default function PackOpenerApp({
   const [isOpening, setIsOpening] = useState(false);
   const [openError, setOpenError] = useState('');
   const [lastOpenResult, setLastOpenResult] = useState(null);
+  const [authStateLoaded, setAuthStateLoaded] = useState(false);
+  const [exchangeHandoff, setExchangeHandoff] = useState(null);
 
   const [extraTimePools, setExtraTimePools] = useState(() => (
     Array.isArray(initialExtraTimePools) ? initialExtraTimePools : []
@@ -150,6 +155,7 @@ export default function PackOpenerApp({
   const openIdemKeyRef = useRef({ signature: '', key: null });
   const detailCacheRef = useRef(detailCache);
   detailCacheRef.current = detailCache;
+  const detailPromisesRef = useRef(new Map());
 
   // Initialize audio manager & reduced-motion-safe preferences on client mount.
   useEffect(() => {
@@ -238,10 +244,12 @@ export default function PackOpenerApp({
       const res = await fetchPackOpenerState();
       if (res.ok && res.data) {
         applyPlayerState(res.data);
+        setAuthStateLoaded(true);
       }
       return;
     }
 
+    setAuthStateLoaded(false);
     const guestState = loadGuestState();
     applyPlayerState(guestState, { syncServerClock: false });
     const syncRes = await syncGuestReceiptWithServer({
@@ -260,13 +268,16 @@ export default function PackOpenerApp({
 
     const load = async () => {
       if (authenticated) {
+        setAuthStateLoaded(false);
         const res = await fetchPackOpenerState();
         if (active && res.ok && res.data) {
           applyPlayerState(res.data);
+          setAuthStateLoaded(true);
         }
         return;
       }
 
+      if (active) setAuthStateLoaded(false);
       const guestState = loadGuestState();
       if (active) applyPlayerState(guestState, { syncServerClock: false });
 
@@ -554,6 +565,118 @@ export default function PackOpenerApp({
     }
   }, [applyServerClock, authenticated]);
 
+  const handleEnsureEventDetail = useCallback(async (slug) => {
+    const safeSlug = String(slug || '').trim();
+    if (!safeSlug) return null;
+    if (detailCacheRef.current[safeSlug]) {
+      return detailCacheRef.current[safeSlug];
+    }
+    if (detailPromisesRef.current.has(safeSlug)) {
+      return detailPromisesRef.current.get(safeSlug);
+    }
+    const promise = fetchPackEventBySlug(safeSlug).then((res) => {
+      detailPromisesRef.current.delete(safeSlug);
+      if (res.ok && res.data) {
+        setDetailCache((prev) => ({ ...prev, [safeSlug]: res.data }));
+        return res.data;
+      }
+      return null;
+    }).catch(() => {
+      detailPromisesRef.current.delete(safeSlug);
+      return null;
+    });
+    detailPromisesRef.current.set(safeSlug, promise);
+    return promise;
+  }, []);
+
+  const handleDeleteInventorySuccess = useCallback((data) => {
+    if (!data || typeof data !== 'object') return;
+    const deletedSet = new Set(
+      (Array.isArray(data.deletedIds) ? data.deletedIds : []).map((id) => String(id))
+    );
+    if (deletedSet.size > 0) {
+      setInventory((prev) => prev.filter((item) => !deletedSet.has(String(item.id))));
+    }
+    if (Number.isFinite(Number(data.activeInventoryCount))) {
+      setActiveInventoryCount(Number(data.activeInventoryCount));
+    }
+    if (Number.isFinite(Number(data.maxInventoryItems))) {
+      setMaxInventoryItems(Number(data.maxInventoryItems));
+    }
+  }, []);
+
+  const handleRestoreInventorySuccess = useCallback((data) => {
+    if (!data || typeof data !== 'object') return;
+    if (data.item?.id) {
+      setInventory((prev) => {
+        if (prev.some((existing) => String(existing.id) === String(data.item.id))) {
+          return prev;
+        }
+        const merged = [data.item, ...prev];
+        merged.sort((a, b) => {
+          const tDiff = (Date.parse(String(b?.createdAt || '')) || 0) - (Date.parse(String(a?.createdAt || '')) || 0);
+          if (tDiff !== 0) return tDiff;
+          return String(a?.id || '').localeCompare(String(b?.id || ''));
+        });
+        return merged;
+      });
+    }
+    if (Number.isFinite(Number(data.activeInventoryCount))) {
+      setActiveInventoryCount(Number(data.activeInventoryCount));
+    }
+    if (Number.isFinite(Number(data.maxInventoryItems))) {
+      setMaxInventoryItems(Number(data.maxInventoryItems));
+    }
+  }, []);
+
+  const handleExchangeSuccess = useCallback((data) => {
+    if (!data || typeof data !== 'object') return;
+    // Exchanges spend 0 vouchers and must never alter pityByGroup.
+    if (data.wallet) setWallet(data.wallet);
+    if (data.stats) setStats(data.stats);
+    const consumedSet = new Set(
+      (Array.isArray(data.consumedItemIds) ? data.consumedItemIds : []).map((id) => String(id))
+    );
+    setInventory((prev) => {
+      const remaining = consumedSet.size > 0
+        ? prev.filter((item) => !consumedSet.has(String(item.id)))
+        : prev;
+      if (data.rewardItem?.id && !remaining.some((item) => String(item.id) === String(data.rewardItem.id))) {
+        return [data.rewardItem, ...remaining];
+      }
+      return remaining;
+    });
+    if (Number.isFinite(Number(data.activeInventoryCount))) {
+      setActiveInventoryCount(Number(data.activeInventoryCount));
+    }
+    if (Number.isFinite(Number(data.maxInventoryItems))) {
+      setMaxInventoryItems(Number(data.maxInventoryItems));
+    }
+    applyServerClock(data);
+    if (!authenticated) {
+      syncGuestReceiptWithServer({
+        vouchersRemaining: data?.wallet?.vouchersRemaining
+      });
+    }
+  }, [applyServerClock, authenticated]);
+
+  const handleSendToExchange = useCallback((items) => {
+    if (!Array.isArray(items) || items.length === 0) return;
+    setExchangeHandoff({ nonce: Date.now(), items });
+    setActiveTab('extra-time');
+  }, []);
+
+  const handleClearExchangeHandoff = useCallback(() => {
+    setExchangeHandoff(null);
+  }, []);
+
+  const handleGuestImportSuccess = useCallback(async (data) => {
+    if (data && typeof data === 'object') {
+      applyPlayerState(data);
+    }
+    await refreshPlayerState();
+  }, [applyPlayerState, refreshPlayerState]);
+
   const handleMainTabKeyDown = (event, currentIndex) => {
     let nextIdx = -1;
     if (event.key === 'ArrowRight') nextIdx = (currentIndex + 1) % MAIN_TABS.length;
@@ -649,6 +772,16 @@ export default function PackOpenerApp({
           );
         })}
       </div>
+
+      {/* One-time guest-to-account import banner right below HUD/tabs */}
+      <GuestImportBanner
+        authenticated={authenticated}
+        serverStateLoaded={authStateLoaded}
+        wallet={wallet}
+        stats={stats}
+        onImportSuccess={handleGuestImportSuccess}
+        onMenuClick={playMenuClick}
+      />
 
       {/* Compact persistent banner when paid Extra Time picks await claim */}
       {pendingPicks.length > 0 ? (
@@ -755,42 +888,59 @@ export default function PackOpenerApp({
           onClaimSuccess={handleExtraTimeClaimSuccess}
           onMenuClick={playMenuClick}
           renderCardActions={renderCardActions}
-          exchangeSlot={null}
+          exchangeSlot={(
+            <ExchangePanel
+              events={eventsByView?.latest || []}
+              detailCache={detailCache}
+              onEnsureEventDetail={handleEnsureEventDetail}
+              inventory={inventory}
+              authenticated={authenticated}
+              authLoading={authLoading}
+              soundMuted={soundMuted}
+              animationsEnabled={animationsEnabled}
+              hapticsEnabled={hapticsEnabled}
+              audioManager={audioRef.current}
+              onToggleSound={handleToggleSound}
+              onToggleAnimations={handleToggleAnimations}
+              onExchangeSuccess={handleExchangeSuccess}
+              onMenuClick={playMenuClick}
+              renderCardActions={renderCardActions}
+              serverOffsetMs={serverOffsetMs}
+              incomingHandoff={exchangeHandoff}
+              onClearHandoff={handleClearExchangeHandoff}
+            />
+          )}
           poolsLoading={extraTimeLoading}
           poolsError={extraTimeError}
           onRetryPools={() => setExtraTimeRetryTick((n) => n + 1)}
         />
       </div>
 
-      {/* My Collection slot (Task 11 plugs in CollectionTab + ExchangePanel + GuestImportBanner) */}
+      {/* My Collection tab */}
       <div
         role="tabpanel"
         aria-labelledby="pack-tab-collection"
         hidden={activeTab !== 'collection'}
         className={styles.tabPanel}
       >
-        <section className={styles.placeholderPanel}>
-          <h2 className={styles.placeholderTitle}>My Collection ({activeInventoryCount}/{maxInventoryItems})</h2>
-          <p className={styles.placeholderText}>
-            Every pulled player is saved automatically ({authenticated ? 'account database' : 'browser local storage'}). Full filterable card grid, exchanges, batch delete, and guest-to-account import connect here next.
-          </p>
-          {inventory.length === 0 ? (
-            <div className={styles.emptyBox}>No cards collected yet. Open a draft pack to start your collection.</div>
-          ) : (
-            <div className={styles.openResultGrid}>
-              {inventory.slice(0, 12).map((item) => (
-                <div key={item.id} className={styles.openResultChip}>
-                  <span className={styles.openResultChipName}>
-                    {item.cardSnapshot?.name || item.playerId}
-                  </span>
-                  <span className={styles.openResultChipMeta}>
-                    {item.ovr} · {item.pool}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
+        <CollectionTab
+          inventory={inventory}
+          eventsByView={eventsByView}
+          activeInventoryCount={activeInventoryCount}
+          maxInventoryItems={maxInventoryItems}
+          authenticated={authenticated}
+          authLoading={authLoading}
+          serverOffsetMs={serverOffsetMs}
+          onDeleteSuccess={handleDeleteInventorySuccess}
+          onRestoreSuccess={handleRestoreInventorySuccess}
+          onSendToExchange={handleSendToExchange}
+          onMenuClick={playMenuClick}
+          renderCardActions={renderCardActions}
+          onGoToDrafts={() => {
+            playMenuClick();
+            setActiveTab('drafts');
+          }}
+        />
       </div>
 
       {/* Luck Stats slot (Task 12 plugs in LuckStatsTab + CardActionLinks + SharePullModal) */}

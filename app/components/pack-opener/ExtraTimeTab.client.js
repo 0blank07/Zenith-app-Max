@@ -896,7 +896,7 @@ export default function ExtraTimeTab({
         })}
       </div>
 
-      {/* Optional Exchange sub-section slot (Task 11 mounts ExchangePanel here) */}
+      {/* Mounted ExchangePanel sub-section */}
       {exchangeSlot ? (
         <div className={styles.exchangeSlotWrap}>
           {exchangeSlot}
