@@ -73,7 +73,7 @@
   border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 14px;
   position: relative;
-  z-index: 20;
+  z-index: 50;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
 }
 
@@ -949,18 +949,19 @@
   align-items: center;
   gap: 4px;
   position: relative;
+  max-width: 100%;
 }
 
 .cardArtSm {
-  width: 72px;
+  width: min(72px, 100%);
 }
 
 .cardArtMd {
-  width: 108px;
+  width: min(108px, 100%);
 }
 
 .cardArtLg {
-  width: 132px;
+  width: min(132px, 100%);
 }
 
 .cardArtPoolTag {
@@ -1634,7 +1635,7 @@
 
 /* ---------- Responsive Breakpoints ---------- */
 
-@media (max-width: 1079px) {
+@media (max-width: 1279px) {
   .draftsLayout {
     grid-template-columns: minmax(0, 1fr) 330px;
   }

@@ -76,7 +76,9 @@ function getDraftOpenState({
   event,
   view,
   detail,
+  authLoading,
   requireDetailLoaded,
+  eventDetailError,
   vouchersRemaining,
   activeInventoryCount,
   maxInventoryItems,
@@ -101,6 +103,9 @@ function getDraftOpenState({
     return { disabled: true, reason: 'This draft is not currently open.' };
   }
 
+  if (authLoading) {
+    return { disabled: true, reason: 'Checking session…' };
+  }
   const counts = event.poolCounts || {};
   const hasCounts = Number(counts.A) > 0 && Number(counts.B) > 0 && Number(counts.C) > 0;
   const detailPlayers = Array.isArray(detail?.players) ? detail.players : null;
@@ -108,11 +113,16 @@ function getDraftOpenState({
     ? ['A', 'B', 'C'].every((pool) => detailPlayers.some((p) => p.pool === pool))
     : true;
 
-  if (!event.activeRevisionId || (!hasCounts && !hasDetailPools) || (detailPlayers && !hasDetailPools)) {
+  if (!event.activeRevisionId || (!hasCounts && !detailPlayers) || (detailPlayers && !hasDetailPools)) {
     return { disabled: true, reason: 'Player pools are not published yet.' };
   }
   if (requireDetailLoaded && !detailPlayers) {
-    return { disabled: true, reason: 'Loading player pools…' };
+    return {
+      disabled: true,
+      reason: eventDetailError
+        ? 'Failed to load player pools. Retry below to open packs.'
+        : 'Loading player pools…'
+    };
   }
   if (activeInventoryCount + count > maxInventoryItems) {
     const needed = activeInventoryCount + count - maxInventoryItems;
@@ -150,6 +160,7 @@ export default function DraftsTab({
   onOpenPacks,
   onMenuClick,
   serverNowUtc = null,
+  authLoading = false,
   requireDetailLoaded = false
 }) {
   const [heroIndex, setHeroIndex] = useState(0);
@@ -258,7 +269,9 @@ export default function DraftsTab({
     event: selectedEvent,
     view: selectedView,
     detail: matchedDetail,
+    authLoading,
     requireDetailLoaded,
+    eventDetailError,
     vouchersRemaining,
     activeInventoryCount,
     maxInventoryItems,
@@ -269,7 +282,9 @@ export default function DraftsTab({
     event: selectedEvent,
     view: selectedView,
     detail: matchedDetail,
+    authLoading,
     requireDetailLoaded,
+    eventDetailError,
     vouchersRemaining,
     activeInventoryCount,
     maxInventoryItems,

@@ -170,7 +170,7 @@ export default function PackOpenerApp({
     audioRef.current?.play('menuClick');
   }, []);
 
-  const applyPlayerState = useCallback((data) => {
+  const applyPlayerState = useCallback((data, { syncServerClock = true } = {}) => {
     if (!data || typeof data !== 'object') return;
     if (data.wallet) setWallet(data.wallet);
     if (data.stats) setStats(data.stats);
@@ -191,6 +191,22 @@ export default function PackOpenerApp({
     if (Number.isFinite(Number(data.maxInventoryItems))) {
       setMaxInventoryItems(Number(data.maxInventoryItems));
     }
+    if (syncServerClock) {
+      if (data.serverNowUtc) {
+        setServerNowUtc(data.serverNowUtc);
+        const parsed = Date.parse(String(data.serverNowUtc));
+        if (Number.isFinite(parsed)) {
+          setServerOffsetMs(parsed - Date.now());
+        }
+      }
+      if (data.nextGrantAtUtc) {
+        setNextGrantAtUtc(data.nextGrantAtUtc);
+      }
+    }
+  }, []);
+
+  const applyServerClock = useCallback((data) => {
+    if (!data || typeof data !== 'object') return;
     if (data.serverNowUtc) {
       setServerNowUtc(data.serverNowUtc);
       const parsed = Date.parse(String(data.serverNowUtc));
@@ -213,14 +229,15 @@ export default function PackOpenerApp({
     }
 
     const guestState = loadGuestState();
-    applyPlayerState(guestState);
+    applyPlayerState(guestState, { syncServerClock: false });
     const syncRes = await syncGuestReceiptWithServer({
       vouchersRemaining: guestState.wallet?.vouchersRemaining
     });
     if (syncRes.ok) {
-      applyPlayerState(loadGuestState());
+      applyPlayerState(loadGuestState(), { syncServerClock: false });
+      applyServerClock(syncRes.data);
     }
-  }, [applyPlayerState, authenticated]);
+  }, [applyPlayerState, applyServerClock, authenticated]);
 
   // Wait for auth check so signed-in sessions hydrate from DB rather than guest storage.
   useEffect(() => {
@@ -237,13 +254,14 @@ export default function PackOpenerApp({
       }
 
       const guestState = loadGuestState();
-      if (active) applyPlayerState(guestState);
+      if (active) applyPlayerState(guestState, { syncServerClock: false });
 
       const syncRes = await syncGuestReceiptWithServer({
         vouchersRemaining: guestState.wallet?.vouchersRemaining
       });
       if (active && syncRes.ok) {
-        applyPlayerState(loadGuestState());
+        applyPlayerState(loadGuestState(), { syncServerClock: false });
+        applyServerClock(syncRes.data);
       }
     };
 
@@ -251,7 +269,7 @@ export default function PackOpenerApp({
     return () => {
       active = false;
     };
-  }, [applyPlayerState, authLoading, authenticated]);
+  }, [applyPlayerState, applyServerClock, authLoading, authenticated]);
 
   // Client fallback refresh when SSR rendered empty lists (e.g. build without DB connectivity).
   useEffect(() => {
@@ -274,8 +292,8 @@ export default function PackOpenerApp({
         old: oldRes.ok ? (oldRes.data?.events || []) : []
       };
       setEventsByView(nextMap);
-      if (latestRes.ok && latestRes.data?.serverNowUtc) {
-        setServerNowUtc(latestRes.data.serverNowUtc);
+      if (latestRes.ok && latestRes.data) {
+        applyServerClock(latestRes.data);
       }
       if (nextMap.latest.length > 0) {
         setSelectedView('latest');
@@ -290,7 +308,7 @@ export default function PackOpenerApp({
     });
 
     return () => controller.abort();
-  }, [initialEventsByView]);
+  }, [applyServerClock, initialEventsByView]);
 
   // Fetch event detail when selectedSlug changes and isn't already cached.
   useEffect(() => {
@@ -362,7 +380,7 @@ export default function PackOpenerApp({
   }, []);
 
   const handleOpenPacks = useCallback(async (event, count) => {
-    if (!event || isOpening) return;
+    if (!event || isOpening || authLoading) return;
     setIsOpening(true);
     setOpenError('');
 
@@ -424,7 +442,7 @@ export default function PackOpenerApp({
     } finally {
       setIsOpening(false);
     }
-  }, [authenticated, hapticsEnabled, isOpening]);
+  }, [authLoading, authenticated, hapticsEnabled, isOpening]);
 
   const handleMainTabKeyDown = (event, currentIndex) => {
     let nextIdx = -1;
@@ -573,6 +591,7 @@ export default function PackOpenerApp({
           onOpenPacks={handleOpenPacks}
           onMenuClick={playMenuClick}
           serverNowUtc={serverNowUtc}
+          authLoading={authLoading}
           requireDetailLoaded={!authenticated}
         />
       </div>
