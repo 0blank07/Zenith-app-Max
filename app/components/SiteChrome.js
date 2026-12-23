@@ -1,5 +1,6 @@
 import SiteFooter from './SiteFooter';
 import StakeStickyBanner from './StakeStickyBanner';
+import ActivateadTopBanner from './ActivateadTopBanner';
 import Image from 'next/image';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
@@ -40,6 +41,7 @@ export default function SiteChrome({ activeView = '', showSlider = false, childr
 
   return (
     <AuthProvider>
+      <ActivateadTopBanner />
       <header className="header">
         <div className="header-content">
           <div className="logo">
