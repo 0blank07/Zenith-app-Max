@@ -80,6 +80,7 @@ function getDraftOpenState({
   requireDetailLoaded,
   eventDetailError,
   vouchersRemaining,
+  isUnlimitedVouchers = false,
   activeInventoryCount,
   maxInventoryItems,
   count,
@@ -131,7 +132,7 @@ function getDraftOpenState({
       reason: `Collection cap reached (${activeInventoryCount}/${maxInventoryItems}). Free ${needed} slot${needed === 1 ? '' : 's'} first.`
     };
   }
-  if (vouchersRemaining < count) {
+  if (!isUnlimitedVouchers && vouchersRemaining < count) {
     const shortBy = count - vouchersRemaining;
     return {
       disabled: true,
@@ -153,6 +154,7 @@ export default function DraftsTab({
   onRetryDetail,
   pityByGroup = {},
   vouchersRemaining = 0,
+  isUnlimitedVouchers = false,
   activeInventoryCount = 0,
   maxInventoryItems = MAX_INVENTORY_ITEMS,
   isOpening = false,
@@ -273,6 +275,7 @@ export default function DraftsTab({
     requireDetailLoaded,
     eventDetailError,
     vouchersRemaining,
+    isUnlimitedVouchers,
     activeInventoryCount,
     maxInventoryItems,
     count: 1,
@@ -286,6 +289,7 @@ export default function DraftsTab({
     requireDetailLoaded,
     eventDetailError,
     vouchersRemaining,
+    isUnlimitedVouchers,
     activeInventoryCount,
     maxInventoryItems,
     count: 10,
@@ -334,21 +338,21 @@ export default function DraftsTab({
       title: 'Pool A Featured',
       range: getOvrRange(groupedPlayers.A) || `${poolCounts.A} players`,
       count: poolCounts.A,
-      featured: groupedPlayers.A[0]?.cardSnapshot || null
+      players: groupedPlayers.A.slice(0, 3)
     },
     {
       key: 'B',
       title: 'Pool B Featured',
       range: getOvrRange(groupedPlayers.B) || `${poolCounts.B} players`,
       count: poolCounts.B,
-      featured: groupedPlayers.B[0]?.cardSnapshot || null
+      players: groupedPlayers.B.slice(0, 3)
     },
     {
       key: 'C',
       title: 'Pool C Range',
       range: getOvrRange(groupedPlayers.C) || `${poolCounts.C} players`,
       count: poolCounts.C,
-      featured: null
+      players: []
     }
   ];
 
@@ -524,39 +528,40 @@ export default function DraftsTab({
               </div>
 
               <div className={styles.carouselStage}>
-                {heroSlides.map((slide, idx) => {
-                  const isActive = idx === heroIndex;
-                  return (
-                    <button
-                      key={slide.key}
-                      type="button"
-                      className={`${styles.heroSlide} ${isActive ? styles.heroSlideActive : ''}`}
-                      aria-pressed={isActive}
-                      onClick={() => {
-                        if (typeof onMenuClick === 'function') onMenuClick();
-                        setHeroIndex(idx);
-                      }}
-                    >
-                      {slide.key !== 'C' && slide.featured ? (
+                {activeSlide.key !== 'C' && activeSlide.players.length > 0 ? (
+                  <div className={styles.heroSlideRow}>
+                    {activeSlide.players.map((entry, idx) => (
+                      <div
+                        key={String(entry.playerId || `${activeSlide.key}-${idx}`)}
+                        className={`${styles.heroSlide} ${styles.heroSlideActive}`}
+                      >
                         <PackCardArt
-                          snapshot={slide.featured}
-                          size={isActive ? 'lg' : 'md'}
-                          poolLabel={slide.key}
+                          snapshot={entry.cardSnapshot}
+                          size="lg"
+                          poolLabel={activeSlide.key}
                         />
-                      ) : (
-                        <div className={styles.rangeCard}>
-                          <span className={styles.rangeCardPoolLabel}>Pool {slide.key}</span>
-                          <span className={styles.rangeCardOvr}>
-                            {getOvrRange(groupedPlayers[slide.key]) || 'Pool'}
-                          </span>
-                          <span className={styles.rangeCardCount}>{slide.count} Players</span>
-                        </div>
-                      )}
-                      <span className={styles.heroSlideTitle}>Pool {slide.key}</span>
-                      <span className={styles.heroSlideSub}>{slide.count} players · {slide.range}</span>
-                    </button>
-                  );
-                })}
+                        <span className={styles.heroSlideTitle}>
+                          {entry.cardSnapshot?.name || entry.name || `Pool ${activeSlide.key}`}
+                        </span>
+                        <span className={styles.heroSlideSub}>
+                          {entry.ovr || entry.cardSnapshot?.ovr || '--'} {entry.position || entry.cardSnapshot?.position || ''}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className={`${styles.heroSlide} ${styles.heroSlideActive} ${styles.heroSlideRange}`}>
+                    <div className={styles.rangeCard}>
+                      <span className={styles.rangeCardPoolLabel}>Pool {activeSlide.key}</span>
+                      <span className={styles.rangeCardOvr}>
+                        {getOvrRange(groupedPlayers[activeSlide.key]) || 'Pool'}
+                      </span>
+                      <span className={styles.rangeCardCount}>{activeSlide.count} Players</span>
+                    </div>
+                    <span className={styles.heroSlideTitle}>Pool {activeSlide.key}</span>
+                    <span className={styles.heroSlideSub}>{activeSlide.count} players · {activeSlide.range}</span>
+                  </div>
+                )}
               </div>
 
               <div className={styles.carouselDots} role="group" aria-label="Choose featured pool slide">

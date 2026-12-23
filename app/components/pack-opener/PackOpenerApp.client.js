@@ -881,6 +881,7 @@ export default function PackOpenerApp({
           onRetryDetail={() => setDetailRetryTick((n) => n + 1)}
           pityByGroup={pityByGroup}
           vouchersRemaining={wallet?.vouchersRemaining ?? 0}
+          isUnlimitedVouchers={Boolean(wallet?.isUnlimitedVouchers)}
           activeInventoryCount={activeInventoryCount}
           maxInventoryItems={maxInventoryItems}
           isOpening={isOpening}

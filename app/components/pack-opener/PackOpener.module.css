@@ -859,10 +859,19 @@
 }
 
 .carouselStage {
+  display: block;
+}
+
+.heroSlideRow {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
-  align-items: end;
+  align-items: stretch;
+}
+
+.heroSlideRange {
+  max-width: 240px;
+  margin: 0 auto;
 }
 
 .heroSlide {

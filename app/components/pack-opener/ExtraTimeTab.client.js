@@ -392,6 +392,7 @@ export default function ExtraTimeTab({
     return unclaimedPicks.find((p) => String(p.id) === String(activePickId)) || null;
   }, [activePickId, unclaimedPicks]);
 
+  const isUnlimited = Boolean(wallet?.isUnlimitedVouchers);
   const vouchersRemaining = Number.isFinite(Number(wallet?.vouchersRemaining))
     ? Math.max(0, Math.floor(Number(wallet.vouchersRemaining)))
     : 0;
@@ -787,10 +788,10 @@ export default function ExtraTimeTab({
           } else if (inventoryFull) {
             buttonDisabled = true;
             disableReason = `Collection cap reached (${activeInventoryCount}/${maxInventoryItems}). Free 1 slot first.`;
-          } else if (leftToday <= 0) {
+          } else if (!isUnlimited && leftToday <= 0) {
             buttonDisabled = true;
             disableReason = 'Daily limit reached. Resets at 00:00 UTC.';
-          } else if (vouchersRemaining < cost) {
+          } else if (!isUnlimited && vouchersRemaining < cost) {
             buttonDisabled = true;
             disableReason = `Need ${cost - vouchersRemaining} more voucher${cost - vouchersRemaining === 1 ? '' : 's'}.`;
           }
@@ -809,7 +810,7 @@ export default function ExtraTimeTab({
                   <p className={styles.etCardTagline}>{meta.tagline}</p>
                 </div>
                 <span className={styles.etDailyBadge}>
-                  {leftToday}/{dailyLimit} left today
+                  {isUnlimited ? 'Unlimited (admin)' : `${leftToday}/${dailyLimit} left today`}
                 </span>
               </div>
 

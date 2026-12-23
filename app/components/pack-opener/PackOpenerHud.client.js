@@ -65,7 +65,8 @@ export default function PackOpenerHud({
   const balance = Number.isFinite(Number(wallet?.vouchersRemaining))
     ? Math.max(0, Math.floor(Number(wallet.vouchersRemaining)))
     : 0;
-  const walletFull = balance >= maxVouchers;
+  const isUnlimited = Boolean(wallet?.isUnlimitedVouchers);
+  const walletFull = !isUnlimited && balance >= maxVouchers;
 
   // Compute countdown strictly on the client after hydration to match MarketRefreshTimer pattern.
   useEffect(() => {
@@ -128,13 +129,15 @@ export default function PackOpenerHud({
     setOpenPopover((prev) => (prev === key ? null : key));
   };
 
-  const resetLine = clockState
-    ? (walletFull
-        ? `Wallet full (${maxVouchers}/${maxVouchers}) · Spend before ${clockState.resetLabel} to claim +${dailyGrant}`
-        : `Next +${dailyGrant} in ${clockState.countdown} · ${clockState.resetLabel}`)
-    : (walletFull
-        ? `Wallet full (${maxVouchers}/${maxVouchers}) · Spend before 00:00 UTC to claim +${dailyGrant}`
-        : `Next +${dailyGrant} in --:--:-- · 00:00 UTC`);
+  const resetLine = isUnlimited
+    ? 'Unlimited tester account · No voucher or daily pick limits'
+    : clockState
+      ? (walletFull
+          ? `Wallet full (${maxVouchers}/${maxVouchers}) · Spend before ${clockState.resetLabel} to claim +${dailyGrant}`
+          : `Next +${dailyGrant} in ${clockState.countdown} · ${clockState.resetLabel}`)
+      : (walletFull
+          ? `Wallet full (${maxVouchers}/${maxVouchers}) · Spend before 00:00 UTC to claim +${dailyGrant}`
+          : `Next +${dailyGrant} in --:--:-- · 00:00 UTC`);
 
   return (
     <section
@@ -164,9 +167,11 @@ export default function PackOpenerHud({
                 <path d="M13 11v2" />
               </svg>
               <span className={styles.voucherCount}>
-                {balance}/{maxVouchers}
+                {isUnlimited ? '∞' : `${balance}/${maxVouchers}`}
               </span>
-              <span className={styles.collectionPillLabel}>Vouchers</span>
+              <span className={styles.collectionPillLabel}>
+                {isUnlimited ? 'Unlimited' : 'Vouchers'}
+              </span>
             </div>
             <div className={styles.voucherResetLine} aria-live="off">
               {resetLine}

@@ -203,13 +203,30 @@ function normalizeIdList(itemIds) {
   return out;
 }
 
-function formatWallet(row, nowDate) {
+const UNLIMITED_VOUCHER_EMAILS = new Set(['zenithfcmofficial@gmail.com']);
+
+async function isUnlimitedVoucherUser(client, userId) {
+  try {
+    const res = await client.query(
+      `SELECT LOWER(email) AS email FROM users WHERE id = $1 LIMIT 1`,
+      [userId]
+    );
+    const email = String(res.rows?.[0]?.email || '').trim().toLowerCase();
+    return Boolean(email && UNLIMITED_VOUCHER_EMAILS.has(email));
+  } catch {
+    return false;
+  }
+}
+
+function formatWallet(row, nowDate, isUnlimited = false) {
+  const unlimited = Boolean(isUnlimited);
   return {
     userId: row.user_id,
     dailyGrant: Number(row.daily_grant),
     maxVouchers: Number(row.max_vouchers),
     welcomeBonusClaimed: Boolean(row.welcome_bonus_claimed),
-    vouchersRemaining: Number(row.vouchers_remaining),
+    vouchersRemaining: unlimited ? Number(row.max_vouchers) : Number(row.vouchers_remaining),
+    isUnlimitedVouchers: unlimited,
     lastGrantDateUtc: toDateOnlyString(row.last_grant_date_utc),
     pickResetDateUtc: toDateOnlyString(row.pick_reset_date_utc),
     top50UsedToday: Number(row.top50_used_today),
@@ -1141,8 +1158,9 @@ export async function getUserPackOpenerState(userId, now = new Date(), options =
     }
 
     const inventory = (invRes.rows || []).map(formatInventoryRow);
+    const isUnlimited = await isUnlimitedVoucherUser(client, safeUserId);
     return {
-      wallet: formatWallet(wallet, nowDate),
+      wallet: formatWallet(wallet, nowDate, isUnlimited),
       stats: formatLuckStats(wallet),
       pityByGroup,
       pendingPicks: (pendingRes.rows || []).map(formatPendingPickRow),
@@ -1272,7 +1290,8 @@ export async function openDraftPacks(
       );
     }
 
-    if (Number(wallet.vouchers_remaining) < count) {
+    const isUnlimited = await isUnlimitedVoucherUser(client, safeUserId);
+    if (!isUnlimited && Number(wallet.vouchers_remaining) < count) {
       throw new PackOpenerError(409, 'INSUFFICIENT_VOUCHERS', 'Not enough vouchers remaining.');
     }
 
@@ -1507,7 +1526,7 @@ export async function openDraftPacks(
       ]
     );
 
-    const nextVouchers = Number(wallet.vouchers_remaining) - count;
+    const nextVouchers = isUnlimited ? Number(wallet.max_vouchers) || MAX_VOUCHERS : Number(wallet.vouchers_remaining) - count;
     const updatedWalletRes = await client.query(
       `
         UPDATE pack_user_wallets
@@ -1566,7 +1585,7 @@ export async function openDraftPacks(
         pullsSinceLastA,
         totalGroupPulls
       },
-      wallet: formatWallet(updatedWallet, nowDate),
+      wallet: formatWallet(updatedWallet, nowDate, isUnlimited),
       stats: formatLuckStats(updatedWallet),
       activeInventoryCount: activeCount + count,
       maxInventoryItems: MAX_INVENTORY_ITEMS,
@@ -1646,10 +1665,11 @@ export async function openExtraTimePick(
       throw new PackOpenerError(404, 'EXTRA_TIME_POOL_NOT_FOUND', `No active Extra Time ${safePoolType} pool found.`);
     }
 
+    const isUnlimited = await isUnlimitedVoucherUser(client, safeUserId);
     const usedToday = safePoolType === 'top50'
       ? Number(wallet.top50_used_today) || 0
       : Number(wallet.top100_used_today) || 0;
-    if (usedToday >= Number(poolRev.daily_limit)) {
+    if (!isUnlimited && usedToday >= Number(poolRev.daily_limit)) {
       throw new PackOpenerError(
         409,
         'DAILY_LIMIT_REACHED',
@@ -1658,7 +1678,7 @@ export async function openExtraTimePick(
     }
 
     const cost = Number(poolRev.cost_vouchers);
-    if (Number(wallet.vouchers_remaining) < cost) {
+    if (!isUnlimited && Number(wallet.vouchers_remaining) < cost) {
       throw new PackOpenerError(409, 'INSUFFICIENT_VOUCHERS', 'Not enough vouchers remaining.');
     }
 
@@ -1710,7 +1730,7 @@ export async function openExtraTimePick(
       [safeUserId, safePoolType, poolRev.id, JSON.stringify(choices)]
     );
 
-    const nextVouchers = Number(wallet.vouchers_remaining) - cost;
+    const nextVouchers = isUnlimited ? Number(wallet.max_vouchers) || MAX_VOUCHERS : Number(wallet.vouchers_remaining) - cost;
     const nextTop50Used = safePoolType === 'top50' ? usedToday + 1 : Number(wallet.top50_used_today) || 0;
     const nextTop100Used = safePoolType === 'top100' ? usedToday + 1 : Number(wallet.top100_used_today) || 0;
     const top50OpeningsDelta = safePoolType === 'top50' ? 1 : 0;
@@ -1743,7 +1763,7 @@ export async function openExtraTimePick(
 
     const responseJson = {
       pendingPick: formatPendingPickRow(insertPickRes.rows[0]),
-      wallet: formatWallet(updatedWallet, nowDate),
+      wallet: formatWallet(updatedWallet, nowDate, isUnlimited),
       stats: formatLuckStats(updatedWallet),
       serverNowUtc: nowDate.toISOString(),
       nextGrantAtUtc: getNextUtcResetIso(nowDate)
@@ -1929,12 +1949,13 @@ export async function claimExtraTimePick(
       ]
     );
     const updatedWallet = updatedWalletRes.rows[0];
+    const isUnlimited = await isUnlimitedVoucherUser(client, safeUserId);
 
     const responseJson = {
       claimedPick: formatPendingPickRow(claimedPickRes.rows[0]),
       inventoryItem: formatInventoryRow(invRes.rows[0]),
       isDuplicate,
-      wallet: formatWallet(updatedWallet, nowDate),
+      wallet: formatWallet(updatedWallet, nowDate, isUnlimited),
       stats: formatLuckStats(updatedWallet),
       activeInventoryCount: activeCount + 1,
       maxInventoryItems: MAX_INVENTORY_ITEMS,
@@ -2175,13 +2196,14 @@ export async function executeExchange(
     );
     const updatedWallet = updatedWalletRes.rows[0];
     const activeCount = await countActiveInventory(client, safeUserId);
+    const isUnlimited = await isUnlimitedVoucherUser(client, safeUserId);
 
     const responseJson = {
       recipe: safeRecipe,
       consumedItemIds: uniqueItemIds,
       rewardItem: formatInventoryRow(invRes.rows[0]),
       isDuplicate,
-      wallet: formatWallet(updatedWallet, nowDate),
+      wallet: formatWallet(updatedWallet, nowDate, isUnlimited),
       stats: formatLuckStats(updatedWallet),
       activeInventoryCount: activeCount,
       maxInventoryItems: MAX_INVENTORY_ITEMS,
@@ -2482,12 +2504,13 @@ export async function importGuestCollection(
       [nextVouchers, nextWelcomeClaimed, nextLastGrantDate, nowDate.toISOString(), safeUserId]
     );
     const updatedWallet = updatedWalletRes.rows[0];
+    const isUnlimited = await isUnlimitedVoucherUser(client, safeUserId);
 
     return {
       importedCount: importedItems.length,
       skippedCount,
       importedItems,
-      wallet: formatWallet(updatedWallet, nowDate),
+      wallet: formatWallet(updatedWallet, nowDate, isUnlimited),
       stats: formatLuckStats(updatedWallet),
       activeInventoryCount: activeCount + importedItems.length,
       maxInventoryItems: MAX_INVENTORY_ITEMS,
