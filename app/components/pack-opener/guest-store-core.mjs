@@ -1060,6 +1060,8 @@ export function guestDeleteInventory({ itemIds, now = new Date(), storage } = {}
   });
 }
 
+const UNDO_TTL_MS = 10_000;
+
 export function guestRestoreInventory({ itemId, now = new Date(), storage } = {}) {
   const safeId = typeof itemId === 'string' ? itemId.trim() : '';
   if (!safeId) {
@@ -1075,6 +1077,10 @@ export function guestRestoreInventory({ itemId, now = new Date(), storage } = {}
   const idx = record.deletedInventory.findIndex((item) => String(item.id) === safeId);
   if (idx === -1) {
     return fail(404, 'ITEM_NOT_FOUND', 'Inventory item was not found.');
+  }
+  const deletedAtMs = Date.parse(String(record.deletedInventory[idx].deletedAt || ''));
+  if (!Number.isFinite(deletedAtMs) || nowDate.getTime() - deletedAtMs > UNDO_TTL_MS) {
+    return fail(409, 'UNDO_EXPIRED', 'Undo window expired (10 seconds).');
   }
   if (record.inventory.length >= MAX_INVENTORY_ITEMS) {
     return fail(

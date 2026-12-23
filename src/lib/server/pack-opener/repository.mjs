@@ -2248,6 +2248,8 @@ export async function softDeleteInventoryItems({ userId, itemIds, now } = {}, op
   });
 }
 
+const UNDO_TTL_MS = 10_000;
+
 export async function restoreInventoryItem({ userId, itemId, now } = {}, options = {}) {
   const safeUserId = requireNonEmptyString(userId, 'INVALID_USER_ID', 'userId is required.');
   const safeItemId = requireNonEmptyString(itemId, 'INVALID_ITEM_ID', 'itemId is required.');
@@ -2266,6 +2268,11 @@ export async function restoreInventoryItem({ userId, itemId, now } = {}, options
     }
     if (item.deleted_at === null) {
       throw new PackOpenerError(409, 'ITEM_NOT_DELETED', 'Inventory item is already active.');
+    }
+
+    const deletedAtMs = Date.parse(toIsoString(item.deleted_at));
+    if (!Number.isFinite(deletedAtMs) || nowDate.getTime() - deletedAtMs > UNDO_TTL_MS) {
+      throw new PackOpenerError(409, 'UNDO_EXPIRED', 'Undo window expired (10 seconds).');
     }
 
     const activeCount = await countActiveInventory(client, safeUserId);

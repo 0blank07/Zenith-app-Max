@@ -3456,7 +3456,7 @@
 
 .collectionFilters {
   display: grid;
-  grid-template-columns: minmax(170px, 1.4fr) repeat(4, minmax(120px, 1fr)) auto minmax(130px, 1fr) auto;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 8px;
   align-items: center;
 }
@@ -3465,10 +3465,13 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  min-width: 0;
 }
 
 .ovrInput {
-  width: 72px;
+  flex: 1 1 0;
+  width: 0;
+  min-width: 56px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -4196,9 +4199,9 @@
 
 /* ---------- Collection & Exchange Responsive ---------- */
 
-@media (max-width: 1100px) {
+@media (max-width: 1240px) {
   .collectionFilters {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   }
 
   .maxOvrSlotGroups,

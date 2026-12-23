@@ -2100,6 +2100,41 @@ describe('repository transactional behaviors (fake-client suite)', () => {
       );
     }
   });
+
+  test('review fixes: restoreInventoryItem enforces 10s UNDO_EXPIRED TTL (409)', async () => {
+    const db = createFakeBlogDb();
+    const userId = randomUUID();
+    db.seedWallet({ user_id: userId, vouchers_remaining: 20 });
+
+    const [itemOk, itemExpired] = db.seedInventory(userId, 2, 'C', 100);
+    await softDeleteInventoryItems(
+      { userId, itemIds: [itemOk.id, itemExpired.id], now: NOW },
+      { withTransaction: db.withTransaction }
+    );
+
+    const at10s = new Date(NOW.getTime() + 10_000);
+    const restored = await restoreInventoryItem(
+      { userId, itemId: itemOk.id, now: at10s },
+      { withTransaction: db.withTransaction }
+    );
+    assert.equal(restored.item.id, itemOk.id);
+    assert.equal(restored.activeInventoryCount, 1);
+
+    const at11s = new Date(NOW.getTime() + 11_000);
+    await assert.rejects(
+      () => restoreInventoryItem(
+        { userId, itemId: itemExpired.id, now: at11s },
+        { withTransaction: db.withTransaction }
+      ),
+      (err) => (
+        err instanceof PackOpenerError
+        && err.status === 409
+        && err.code === 'UNDO_EXPIRED'
+        && err.message === 'Undo window expired (10 seconds).'
+      )
+    );
+    assert.ok(db.getState().pack_inventory_items.find((i) => i.id === itemExpired.id).deleted_at !== null);
+  });
 });
 
 describe(

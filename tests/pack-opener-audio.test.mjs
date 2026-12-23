@@ -629,3 +629,49 @@ test('api-client attaches Idempotency-Key on mutations, reuses caller key, and n
   assert.equal(netErr.status, 0);
   assert.equal(netErr.code, 'NETWORK_ERROR');
 });
+
+test('guestRestoreInventory enforces 10s UNDO_EXPIRED TTL (409)', () => {
+  const storage = createMemoryStorage();
+  const baseMs = Date.parse('2026-12-23T12:00:00.000Z');
+  const baseIso = new Date(baseMs).toISOString();
+  const { event, revision, players } = makeFixtureEvent();
+
+  const opened = guestOpenDraftPacks({
+    event,
+    revision,
+    players,
+    count: 10,
+    now: baseIso,
+    randFloat: () => 0.99,
+    storage
+  });
+  assert.equal(opened.ok, true);
+  const [itemOk, itemExpired] = opened.data.inventoryItems;
+
+  const del = guestDeleteInventory({
+    itemIds: [itemOk.id, itemExpired.id],
+    now: baseIso,
+    storage
+  });
+  assert.equal(del.ok, true);
+  assert.equal(del.data.activeInventoryCount, 8);
+
+  const restoredAt10s = guestRestoreInventory({
+    itemId: itemOk.id,
+    now: new Date(baseMs + 10_000),
+    storage
+  });
+  assert.equal(restoredAt10s.ok, true);
+  assert.equal(restoredAt10s.data.activeInventoryCount, 9);
+
+  const expiredAt11s = guestRestoreInventory({
+    itemId: itemExpired.id,
+    now: new Date(baseMs + 11_000),
+    storage
+  });
+  assert.equal(expiredAt11s.ok, false);
+  assert.equal(expiredAt11s.status, 409);
+  assert.equal(expiredAt11s.code, 'UNDO_EXPIRED');
+  assert.equal(expiredAt11s.error, 'Undo window expired (10 seconds).');
+  assert.equal(loadGuestState(new Date(baseMs + 11_000), { storage }).activeInventoryCount, 9);
+});

@@ -479,40 +479,41 @@ export default function ExchangePanel({
     setErrorMsg('');
     setInfoMsg('');
 
-    setSelectedIds((prev) => {
-      if (prev.includes(id)) {
-        return prev.filter((x) => x !== id);
-      }
+    if (selectedIds.includes(id)) {
+      setSelectedIds(selectedIds.filter((x) => x !== id));
+      return;
+    }
 
-      if (recipe === 'pool_b') {
-        if (prev.length >= recipeSpec.requiredC) {
-          setErrorMsg(`Pool B Exchange accepts exactly ${recipeSpec.requiredC} Pool C cards.`);
-          return prev;
-        }
-        return [...prev, id];
+    if (recipe === 'pool_b') {
+      if (selectedIds.length >= recipeSpec.requiredC) {
+        setErrorMsg(`Pool B Exchange accepts exactly ${recipeSpec.requiredC} Pool C cards.`);
+        return;
       }
+      setSelectedIds([...selectedIds, id]);
+      return;
+    }
 
-      if (recipe === 'pool_a') {
-        if (prev.length >= recipeSpec.requiredBOrHigher) {
-          setErrorMsg(`Pool A Exchange accepts exactly ${recipeSpec.requiredBOrHigher} Pool B or A cards.`);
-          return prev;
-        }
-        return [...prev, id];
+    if (recipe === 'pool_a') {
+      if (selectedIds.length >= recipeSpec.requiredBOrHigher) {
+        setErrorMsg(`Pool A Exchange accepts exactly ${recipeSpec.requiredBOrHigher} Pool B or A cards.`);
+        return;
       }
+      setSelectedIds([...selectedIds, id]);
+      return;
+    }
 
-      // max_ovr enforces separate Pool A (max 2) and Pool B (max 5) caps.
-      const currentA = prev.filter((x) => String(inventoryById.get(x)?.pool || '').toUpperCase() === 'A').length;
-      const currentB = prev.filter((x) => String(inventoryById.get(x)?.pool || '').toUpperCase() === 'B').length;
-      if (pool === 'A' && currentA >= recipeSpec.requiredA) {
-        setErrorMsg(`Pool A slots are full (${recipeSpec.requiredA}/${recipeSpec.requiredA}). Remove a Pool A card first.`);
-        return prev;
-      }
-      if (pool === 'B' && currentB >= recipeSpec.requiredB) {
-        setErrorMsg(`Pool B slots are full (${recipeSpec.requiredB}/${recipeSpec.requiredB}). Remove a Pool B card first.`);
-        return prev;
-      }
-      return [...prev, id];
-    });
+    // max_ovr enforces separate Pool A (max 2) and Pool B (max 5) caps.
+    const currentA = selectedIds.filter((x) => String(inventoryById.get(x)?.pool || '').toUpperCase() === 'A').length;
+    const currentB = selectedIds.filter((x) => String(inventoryById.get(x)?.pool || '').toUpperCase() === 'B').length;
+    if (pool === 'A' && currentA >= recipeSpec.requiredA) {
+      setErrorMsg(`Pool A slots are full (${recipeSpec.requiredA}/${recipeSpec.requiredA}). Remove a Pool A card first.`);
+      return;
+    }
+    if (pool === 'B' && currentB >= recipeSpec.requiredB) {
+      setErrorMsg(`Pool B slots are full (${recipeSpec.requiredB}/${recipeSpec.requiredB}). Remove a Pool B card first.`);
+      return;
+    }
+    setSelectedIds([...selectedIds, id]);
   };
 
   const handleAutoFill = () => {
