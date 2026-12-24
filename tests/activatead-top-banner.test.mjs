@@ -65,17 +65,23 @@ describe('ActivateadTopBanner', () => {
     assert.ok(!/<script\b/i.test(html), 'Main site component must not inject third-party script tags directly');
   });
 
-  it('mounts ActivateadTopBanner above <header className="header"> in SiteChrome and uses responsive 970x250 / 300x250 CSS', () => {
+  it('mounts ActivateadTopBanner in the regional above-slot and preserves the 970x250 / 300x250 responsive CSS', () => {
     const siteChrome = fs.readFileSync(path.join(ROOT, 'app/components/SiteChrome.js'), 'utf8');
+    const regionalSlots = fs.readFileSync(path.join(ROOT, 'app/components/RegionalBannerSlots.client.js'), 'utf8');
     const bannerCss = fs.readFileSync(path.join(ROOT, 'app/components/ActivateadTopBanner.module.css'), 'utf8');
 
-    const bannerIdx = siteChrome.indexOf('<ActivateadTopBanner />');
+    const aboveSlotIdx = siteChrome.indexOf('<RegionalAboveBanner');
     const headerIdx = siteChrome.indexOf('<header className="header">');
+    const belowSlotIdx = siteChrome.indexOf('<RegionalBelowBanner');
 
-    assert.ok(siteChrome.includes("import ActivateadTopBanner from './ActivateadTopBanner';"));
-    assert.ok(bannerIdx !== -1, 'SiteChrome should render <ActivateadTopBanner />');
+    assert.ok(siteChrome.includes("RegionalAboveBanner"));
+    assert.ok(regionalSlots.includes("if (showSeaSponsor)"));
+    assert.ok(regionalSlots.includes('<ActivateadTopBanner />'));
+    assert.ok(aboveSlotIdx !== -1, 'SiteChrome should render <RegionalAboveBanner />');
     assert.ok(headerIdx !== -1, 'SiteChrome should render <header className="header">');
-    assert.ok(bannerIdx < headerIdx, 'ActivateadTopBanner must appear above the navbar header');
+    assert.ok(belowSlotIdx !== -1, 'SiteChrome should render <RegionalBelowBanner />');
+    assert.ok(aboveSlotIdx < headerIdx, 'Regional above-banner must appear before the navbar header');
+    assert.ok(headerIdx < belowSlotIdx, 'Regional below-banner must appear after the navbar header');
 
     assert.ok(bannerCss.includes('min(970px, 100%)'));
     assert.ok(bannerCss.includes('min(300px, 100%)'));

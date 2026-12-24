@@ -1,0 +1,53 @@
+.band {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 6px 12px;
+  background: linear-gradient(180deg, #070d10 0%, #0e1114 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  contain: layout style;
+}
+
+.bannerLink {
+  display: block;
+  width: min(970px, 100%);
+  line-height: 0;
+  text-decoration: none;
+  border-radius: 8px;
+  transition: filter 160ms ease, transform 160ms ease;
+}
+
+.bannerLink:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 3px;
+}
+
+.bannerImage {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2048 / 682;
+  border-radius: 8px;
+  object-fit: contain;
+  background: #07111d;
+}
+
+@media (hover: hover) {
+  .bannerLink:hover {
+    filter: brightness(1.04);
+  }
+}
+
+@media (max-width: 767px) {
+  .band {
+    padding: 5px 8px;
+  }
+
+  .bannerLink,
+  .bannerImage {
+    border-radius: 6px;
+  }
+}

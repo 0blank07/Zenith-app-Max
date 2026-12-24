@@ -1,11 +1,14 @@
 import SiteFooter from './SiteFooter';
 import StakeStickyBanner from './StakeStickyBanner';
-import ActivateadTopBanner from './ActivateadTopBanner';
 import Image from 'next/image';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { getTopTickerConfig } from '../../src/lib/server/top-ticker-config.mjs';
 import { AuthProvider } from './auth/AuthContext.client';
+import {
+  RegionalAboveBanner,
+  RegionalBelowBanner
+} from './RegionalBannerSlots.client';
 import SiteChromeAuth from './auth/SiteChromeAuth.client';
 import AuthModal from './auth/AuthModal.client';
 import AccountLinkingModal from './auth/AccountLinkingModal.client';
@@ -38,10 +41,12 @@ function renderTickerText(text) {
 
 export default function SiteChrome({ activeView = '', showSlider = false, children }) {
   const topTicker = getTopTickerConfig();
+  const seaSponsorEnabled =
+    String(process.env.ACTIVATEAD_SEA_ENABLED ?? 'true').trim().toLowerCase() !== 'false';
 
   return (
     <AuthProvider>
-      <ActivateadTopBanner />
+      <RegionalAboveBanner seaSponsorEnabled={seaSponsorEnabled} />
       <header className="header">
         <div className="header-content">
           <div className="logo">
@@ -124,6 +129,8 @@ export default function SiteChrome({ activeView = '', showSlider = false, childr
           </div>
         </div>
       </header>
+
+      <RegionalBelowBanner seaSponsorEnabled={seaSponsorEnabled} />
 
       {activeView === 'home' && showSlider && topTicker.enabled ? (
         <aside className="zenith-top-ticker" role="status" aria-label="Community announcement">

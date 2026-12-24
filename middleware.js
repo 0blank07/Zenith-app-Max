@@ -4,6 +4,10 @@ import {
   buildAdminLoginPath,
   verifySignedBlogSessionToken
 } from './src/lib/server/blog/session.mjs';
+import {
+  resolveVisitorCountryCode,
+  VISITOR_COUNTRY_COOKIE
+} from './src/lib/visitor-region.mjs';
 
 /**
  * Technical SEO Middleware
@@ -49,6 +53,18 @@ function resolvePathLocale(cleanPath) {
 
 export async function middleware(request) {
   const { pathname, searchParams } = request.nextUrl;
+  const visitorCountry = resolveVisitorCountryCode(request);
+
+  function setVisitorCountryCookie(response) {
+    if (!visitorCountry) return response;
+    response.cookies.set(VISITOR_COUNTRY_COOKIE, visitorCountry, {
+      path: '/',
+      maxAge: 60 * 60 * 24,
+      sameSite: 'lax',
+      secure: request.nextUrl.protocol === 'https:' || process.env.NODE_ENV === 'production'
+    });
+    return response;
+  }
 
   // --- 1. 410 Gone Routes for Old SEO Cleanups ---
   const gonePaths = [
@@ -114,14 +130,14 @@ export async function middleware(request) {
   // --- 2. Admin Authentication ---
   if (pathname.startsWith('/admin')) {
     if (pathname === '/admin') {
-      return NextResponse.next();
+      return setVisitorCountryCookie(NextResponse.next());
     }
 
     const token = request.cookies.get(BLOG_ADMIN_SESSION_COOKIE_NAME)?.value;
     const session = await verifySignedBlogSessionToken(token, process.env);
 
     if (session) {
-      return NextResponse.next();
+      return setVisitorCountryCookie(NextResponse.next());
     }
 
     const response = NextResponse.redirect(
@@ -197,13 +213,13 @@ export async function middleware(request) {
       if (ifModifiedSince) {
         const clientTime = new Date(ifModifiedSince).getTime();
         if (!Number.isNaN(clientTime) && Math.floor(clientTime / 1000) >= Math.floor(lastModifiedDate.getTime() / 1000)) {
-          return new NextResponse(null, {
+          return setVisitorCountryCookie(new NextResponse(null, {
             status: 304,
             headers: {
               'Last-Modified': lastModifiedDate.toUTCString(),
               'Cache-Control': 'public, max-age=60, s-maxage=300, stale-while-revalidate=600'
             }
-          });
+          }));
         }
       }
 
@@ -214,15 +230,15 @@ export async function middleware(request) {
       });
       response.headers.set('Last-Modified', lastModifiedDate.toUTCString());
       response.headers.set('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
-      return response;
+      return setVisitorCountryCookie(response);
     }
   }
 
-  return NextResponse.next({
+  return setVisitorCountryCookie(NextResponse.next({
     request: {
       headers: requestHeaders
     }
-  });
+  }));
 }
 
 const REDEEM_CODE_PATHS = new Set([
