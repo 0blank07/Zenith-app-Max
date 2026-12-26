@@ -3185,6 +3185,8 @@
 .revealSummaryGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  align-content: start;
+  align-items: start;
   gap: 10px;
   overflow-y: auto;
   padding: 4px 2px 12px;
@@ -3193,6 +3195,23 @@
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+.revealSummaryGridSingle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+
+.revealSummaryGridSingle .revealSummaryCard {
+  width: min(276px, 100%);
+  padding: 18px 16px;
+  gap: 10px;
+}
+
+.revealSummaryGridSingle .cardArtMd {
+  width: min(136px, 100%);
 }
 
 .revealSummaryGrid::-webkit-scrollbar,
@@ -4374,10 +4393,28 @@
 
   .revealSummaryGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    align-items: start;
     gap: 8px;
     max-height: none;
     flex: 1 1 auto;
     min-height: 0;
+  }
+
+  .revealSummaryGridSingle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .revealSummaryGridSingle .revealSummaryCard {
+    width: min(276px, 100%);
+    padding: 16px 14px;
+    gap: 9px;
+  }
+
+  .revealSummaryGridSingle .cardArtMd {
+    width: min(132px, 100%);
   }
 
   .revealSummaryCard {

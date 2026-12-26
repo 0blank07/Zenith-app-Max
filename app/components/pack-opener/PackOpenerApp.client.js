@@ -162,16 +162,18 @@ export default function PackOpenerApp({
   const [extraTimeRetryTick, setExtraTimeRetryTick] = useState(0);
 
   const audioRef = useRef(null);
+  const [audioManager, setAudioManager] = useState(null);
   const isOpeningRef = useRef(false);
   const openIdemKeyRef = useRef({ signature: '', key: null });
   const detailCacheRef = useRef(detailCache);
   detailCacheRef.current = detailCache;
   const detailPromisesRef = useRef(new Map());
 
-  // Initialize audio manager & reduced-motion-safe preferences on client mount.
+  // Initialize audio manager & reduced-motion-safe preferences once on mount.
   useEffect(() => {
     const manager = createPackAudioManager();
     audioRef.current = manager;
+    setAudioManager(manager);
     setSoundMuted(manager.isMuted());
 
     const prefersReduced = typeof window.matchMedia === 'function'
@@ -179,17 +181,20 @@ export default function PackOpenerApp({
     setAnimationsEnabled(readBoolPref(ANIMATIONS_STORAGE_KEY, !prefersReduced));
     setHapticsEnabled(readBoolPref(HAPTICS_STORAGE_KEY, true));
 
+    return () => {
+      manager.stopAll();
+      audioRef.current = null;
+      setAudioManager(null);
+    };
+  }, []);
+
+  useEffect(() => {
     if (initialServerNowUtc) {
       const serverMs = Date.parse(String(initialServerNowUtc));
       if (Number.isFinite(serverMs)) {
         setServerOffsetMs(serverMs - Date.now());
       }
     }
-
-    return () => {
-      manager.stopAll();
-      audioRef.current = null;
-    };
   }, [initialServerNowUtc]);
 
   const unlockAudio = useCallback(() => {
@@ -861,7 +866,7 @@ export default function PackOpenerApp({
         pulls={lastOpenResult?.pulls || []}
         soundMuted={soundMuted}
         animationsEnabled={animationsEnabled}
-        audioManager={audioRef.current}
+        audioManager={audioManager}
         onToggleSound={handleToggleSound}
         onToggleAnimations={handleToggleAnimations}
         renderCardActions={effectiveRenderCardActions}
@@ -921,7 +926,7 @@ export default function PackOpenerApp({
           soundMuted={soundMuted}
           animationsEnabled={animationsEnabled}
           hapticsEnabled={hapticsEnabled}
-          audioManager={audioRef.current}
+          audioManager={audioManager}
           onToggleSound={handleToggleSound}
           onToggleAnimations={handleToggleAnimations}
           onOpenSuccess={handleExtraTimeOpenSuccess}
@@ -940,7 +945,7 @@ export default function PackOpenerApp({
               soundMuted={soundMuted}
               animationsEnabled={animationsEnabled}
               hapticsEnabled={hapticsEnabled}
-              audioManager={audioRef.current}
+              audioManager={audioManager}
               onToggleSound={handleToggleSound}
               onToggleAnimations={handleToggleAnimations}
               onExchangeSuccess={handleExchangeSuccess}

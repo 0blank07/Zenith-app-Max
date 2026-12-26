@@ -490,6 +490,7 @@ export default function ExtraTimeTab({
     const pool = poolByType[safeType];
     if (!pool || !Array.isArray(pool.players) || pool.players.length < 4) return;
     if (pendingByType[safeType]) {
+      if (typeof onMenuClick === 'function') onMenuClick();
       openPickDrawer(pendingByType[safeType]);
       return;
     }

@@ -232,6 +232,7 @@ export default function PackRevealModal({
   const timersRef = useRef([]);
   const primaryBtnRef = useRef(null);
   const phaseRef = useRef('sealed');
+  const playedRevealKeyRef = useRef('');
   const closeModalRef = useRef(null);
   const skipToSummaryRef = useRef(null);
   const audioManagerRef = useRef(audioManager);
@@ -311,10 +312,14 @@ export default function PackRevealModal({
   useEffect(() => {
     clearRevealTimers();
     if (!open || !hasPulls) {
+      playedRevealKeyRef.current = '';
       setStateRevealKey('');
       setPhase('sealed');
       setBeat('idle');
       return undefined;
+    }
+    if (playedRevealKeyRef.current !== computedRevealKey) {
+      playedRevealKeyRef.current = '';
     }
     setStateRevealKey(computedRevealKey);
     if (mode === 'single') {
@@ -363,6 +368,17 @@ export default function PackRevealModal({
     };
   }, [animationsEnabled, clearRevealTimers, computedRevealKey, effectivePhase, hasPulls, open, revealTier]);
 
+  const playRevealAudioForTier = useCallback((tier) => {
+    const manager = audioManagerRef.current;
+    if (!manager) return;
+    manager.unlock?.();
+    if (tier === 'A') {
+      manager.play?.('poolA');
+    } else {
+      manager.play?.('normalReveal');
+    }
+  }, []);
+
   // Run the rarity-tiered walkout sequence ONCE for the single highest-OVR hero card.
   useEffect(() => {
     if (!open || !hasPulls || effectivePhase !== 'revealing' || !animationsEnabled) {
@@ -375,10 +391,14 @@ export default function PackRevealModal({
       timersRef.current.push(id);
     };
 
+    const shouldPlay = playedRevealKeyRef.current !== computedRevealKey;
+    if (shouldPlay) {
+      playedRevealKeyRef.current = computedRevealKey;
+      playRevealAudioForTier(revealTier);
+    }
+
     if (revealTier === 'A') {
       setBeat('stage');
-      audioManagerRef.current?.unlock?.();
-      audioManagerRef.current?.play?.('poolA');
       queue(() => setBeat('nation'), 900);
       queue(() => setBeat('position'), 1900);
       queue(() => setBeat('club'), 2900);
@@ -386,21 +406,17 @@ export default function PackRevealModal({
       queue(() => setBeat('settled'), 5200);
     } else if (revealTier === 'B') {
       setBeat('anticipation');
-      audioManagerRef.current?.unlock?.();
-      audioManagerRef.current?.play?.('normalReveal');
       queue(() => setBeat('card'), 1200);
       queue(() => setBeat('settled'), 2200);
     } else {
       setBeat('card');
-      audioManagerRef.current?.unlock?.();
-      audioManagerRef.current?.play?.('normalReveal');
       queue(() => setBeat('settled'), 600);
     }
 
     return () => {
       clearRevealTimers();
     };
-  }, [animationsEnabled, clearRevealTimers, computedRevealKey, effectivePhase, hasPulls, open, revealTier]);
+  }, [animationsEnabled, clearRevealTimers, computedRevealKey, effectivePhase, hasPulls, open, playRevealAudioForTier, revealTier]);
 
   const handleSkipToSummary = useCallback(() => {
     clearRevealTimers();
@@ -424,13 +440,17 @@ export default function PackRevealModal({
     if (typeof onMenuClick === 'function') onMenuClick();
     audioManager?.unlock?.();
     if (!animationsEnabled) {
+      playRevealAudioForTier(revealTier);
       setPhase('reduced');
       setBeat('settled');
       return;
     }
+    // Fire reveal SFX directly inside the click gesture so browsers never block it.
+    playedRevealKeyRef.current = computedRevealKey;
+    playRevealAudioForTier(revealTier);
     setBeat('idle');
     setPhase('opening');
-  }, [animationsEnabled, audioManager, onMenuClick]);
+  }, [animationsEnabled, audioManager, computedRevealKey, onMenuClick, playRevealAudioForTier, revealTier]);
 
   const handleReplayWalkout = useCallback(() => {
     clearRevealTimers();
@@ -442,9 +462,11 @@ export default function PackRevealModal({
       setBeat('settled');
       return;
     }
+    playedRevealKeyRef.current = computedRevealKey;
+    playRevealAudioForTier(revealTier);
     setBeat(revealTier === 'A' ? 'stage' : revealTier === 'B' ? 'anticipation' : 'card');
     setPhase('revealing');
-  }, [animationsEnabled, audioManager, clearRevealTimers, onMenuClick, revealTier, stopRevealAudio]);
+  }, [animationsEnabled, audioManager, clearRevealTimers, computedRevealKey, onMenuClick, playRevealAudioForTier, revealTier, stopRevealAudio]);
 
   const handleToggleAnimationsClick = useCallback(() => {
     if (typeof onMenuClick === 'function') onMenuClick();
@@ -484,6 +506,7 @@ export default function PackRevealModal({
       window.clearTimeout(focusTimer);
       releaseScrollLock();
       clearRevealTimers();
+      playedRevealKeyRef.current = '';
       stopRevealAudio();
       if (previousFocusRef.current && previousFocusRef.current.isConnected) {
         previousFocusRef.current.focus();
@@ -911,7 +934,7 @@ export default function PackRevealModal({
         {/* Phase 4: Summary grid */}
         {isSummary ? (
           <div className={styles.revealSummaryBody}>
-            <div className={styles.revealSummaryGrid}>
+            <div className={`${styles.revealSummaryGrid} ${safePulls.length === 1 ? styles.revealSummaryGridSingle : ''}`}>
               {sortedSummaryPulls.map(({ pull, originalIndex, isWalkout, snapshot }) => {
                 const triggerBadge = formatTriggerBadge(pull.triggerReason);
                 return (
