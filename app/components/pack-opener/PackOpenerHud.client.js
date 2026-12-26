@@ -12,7 +12,6 @@ import {
   CollectionIcon,
   HapticsOffIcon,
   HapticsOnIcon,
-  InfoIcon,
   MotionOffIcon,
   MotionOnIcon,
   SoundOffIcon,
@@ -62,9 +61,7 @@ export default function PackOpenerHud({
   const hudRef = useRef(null);
   const lastTargetRef = useRef(null);
   const voucherInfoBtnRef = useRef(null);
-  const collectionInfoBtnRef = useRef(null);
   const voucherPopoverId = useId();
-  const collectionPopoverId = useId();
 
   const maxVouchers = Number.isFinite(Number(wallet?.maxVouchers))
     ? Number(wallet.maxVouchers)
@@ -118,11 +115,8 @@ export default function PackOpenerHud({
     };
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') {
-        const activeTrigger = openPopover === 'vouchers'
-          ? voucherInfoBtnRef.current
-          : collectionInfoBtnRef.current;
         setOpenPopover(null);
-        activeTrigger?.focus();
+        voucherInfoBtnRef.current?.focus();
       }
     };
 
@@ -140,14 +134,10 @@ export default function PackOpenerHud({
   };
 
   const resetLine = isUnlimited
-    ? 'Unlimited · No limits'
+    ? 'Unlimited'
     : clockState
-      ? (walletFull
-          ? `Full · Spend before ${clockState.resetLabel}`
-          : `+${dailyGrant} in ${clockState.countdown}`)
-      : (walletFull
-          ? `Full · Reset 00:00 UTC`
-          : `+${dailyGrant} at 00:00 UTC`);
+      ? (walletFull ? 'Full' : `+${dailyGrant} · ${clockState.countdown}`)
+      : (walletFull ? 'Full' : `+${dailyGrant} · 00:00 UTC`);
 
   const resetTitle = isUnlimited
     ? 'Unlimited tester account · No voucher or daily pick limits'
@@ -165,119 +155,74 @@ export default function PackOpenerHud({
     >
       <div className={styles.hudResources}>
         <div className={styles.hudPillWrap}>
-          <div
-            className={`${styles.voucherPill} ${walletFull ? styles.voucherPillFull : ''}`}
-            title={resetTitle}
-          >
-            <div className={styles.voucherTopRow}>
-              <TicketIcon className={styles.voucherIcon} size={15} />
-              <span className={styles.voucherCount}>
-                {isUnlimited ? '∞' : `${balance}/${maxVouchers}`}
-              </span>
-            </div>
-            <div className={styles.voucherResetLine} aria-live="off">
-              {resetLine}
-            </div>
-          </div>
-
           <button
             ref={voucherInfoBtnRef}
             type="button"
-            className={styles.infoBtn}
-            aria-label="Voucher rules info"
-            title="Voucher rules"
+            className={`${styles.voucherPill} ${walletFull ? styles.voucherPillFull : ''}`}
+            title={resetTitle}
+            aria-label={`Vouchers: ${isUnlimited ? 'Unlimited' : `${balance} of ${maxVouchers}`}. Tap for rules.`}
             aria-expanded={openPopover === 'vouchers'}
             aria-controls={voucherPopoverId}
             onClick={() => togglePopover('vouchers')}
           >
-            <InfoIcon size={15} />
+            <TicketIcon className={styles.voucherIcon} size={14} />
+            <span className={styles.voucherCount}>
+              {isUnlimited ? '∞' : `${balance}/${maxVouchers}`}
+            </span>
+            <span className={styles.voucherResetLine} aria-live="off">
+              {resetLine}
+            </span>
           </button>
 
           {openPopover === 'vouchers' ? (
             <div
               id={voucherPopoverId}
               role="dialog"
-              aria-label="Voucher rules"
+              aria-label="Voucher and collection rules"
               className={styles.popover}
             >
               <div className={styles.popoverHeader}>
-                <h3 className={styles.popoverTitle}>How Draft Vouchers Work</h3>
+                <h3 className={styles.popoverTitle}>Rules &amp; Reset</h3>
                 <button
                   type="button"
                   className={styles.popoverClose}
-                  aria-label="Close voucher rules"
+                  aria-label="Close rules"
                   onClick={() => setOpenPopover(null)}
                 >
                   ×
                 </button>
               </div>
               <ul className={styles.popoverList}>
-                <li>Welcome bonus: <strong>{WELCOME_VOUCHERS}</strong> vouchers once for every new player.</li>
-                <li>Daily grant: <strong>+{dailyGrant}</strong> on your first visit each UTC day (00:00 UTC reset).</li>
-                <li>Missed days do <strong>not</strong> stack—claim once per UTC day.</li>
-                <li><strong>No Thursday wipe:</strong> unused vouchers carry over up to <strong>{maxVouchers}</strong> max.</li>
-                <li>At {maxVouchers}/{maxVouchers}, spend vouchers before 00:00 UTC to receive the next +{dailyGrant} grant.</li>
+                <li>
+                  {isUnlimited
+                    ? 'Unlimited tester account enabled.'
+                    : clockState
+                      ? `Next +${dailyGrant} in ${clockState.countdown} (${clockState.resetLabel}).`
+                      : `Next +${dailyGrant} at 00:00 UTC.`}
+                </li>
+                <li>Welcome bonus: <strong>{WELCOME_VOUCHERS}</strong> once · cap <strong>{maxVouchers}</strong>.</li>
+                <li>Missed days do not stack · no Thursday wipe.</li>
+                <li>Collection cap: <strong>{maxInventoryItems}</strong> active cards.</li>
               </ul>
             </div>
           ) : null}
         </div>
 
-        <div className={styles.hudPillWrap}>
-          <button
-            type="button"
-            className={styles.collectionPillBtn}
-            aria-label={`Open My Collection (${activeInventoryCount} of ${maxInventoryItems})`}
-            title={`My Collection (${activeInventoryCount}/${maxInventoryItems})`}
-            onClick={() => {
-              if (typeof onMenuClick === 'function') onMenuClick();
-              if (typeof onOpenCollection === 'function') onOpenCollection();
-            }}
-          >
-            <CollectionIcon className={styles.collectionPillIcon} size={16} />
-            <span className={styles.collectionPillCount}>
-              {activeInventoryCount}/{maxInventoryItems}
-            </span>
-          </button>
-
-          <button
-            ref={collectionInfoBtnRef}
-            type="button"
-            className={styles.infoBtn}
-            aria-label="Collection limit info"
-            title="Collection rules"
-            aria-expanded={openPopover === 'collection'}
-            aria-controls={collectionPopoverId}
-            onClick={() => togglePopover('collection')}
-          >
-            <InfoIcon size={15} />
-          </button>
-
-          {openPopover === 'collection' ? (
-            <div
-              id={collectionPopoverId}
-              role="dialog"
-              aria-label="Collection rules"
-              className={styles.popover}
-            >
-              <div className={styles.popoverHeader}>
-                <h3 className={styles.popoverTitle}>Collection Capacity ({maxInventoryItems})</h3>
-                <button
-                  type="button"
-                  className={styles.popoverClose}
-                  aria-label="Close collection rules"
-                  onClick={() => setOpenPopover(null)}
-                >
-                  ×
-                </button>
-              </div>
-              <ul className={styles.popoverList}>
-                <li>You can hold up to <strong>{maxInventoryItems}</strong> active cards in My Collection.</li>
-                <li>If opening a pack would exceed {maxInventoryItems}, delete cards or use Exchanges first.</li>
-                <li>Cards stay permanently in your collection across weekly UTC resets.</li>
-              </ul>
-            </div>
-          ) : null}
-        </div>
+        <button
+          type="button"
+          className={styles.collectionPillBtn}
+          aria-label={`Open My Collection (${activeInventoryCount} of ${maxInventoryItems})`}
+          title={`My Collection (${activeInventoryCount}/${maxInventoryItems})`}
+          onClick={() => {
+            if (typeof onMenuClick === 'function') onMenuClick();
+            if (typeof onOpenCollection === 'function') onOpenCollection();
+          }}
+        >
+          <CollectionIcon className={styles.collectionPillIcon} size={15} />
+          <span className={styles.collectionPillCount}>
+            {activeInventoryCount}/{maxInventoryItems}
+          </span>
+        </button>
       </div>
 
       <div className={styles.iconToggleGroup} role="group" aria-label="Experience settings">
@@ -291,7 +236,7 @@ export default function PackOpenerHud({
             if (typeof onToggleSound === 'function') onToggleSound();
           }}
         >
-          {soundMuted ? <SoundOffIcon size={17} /> : <SoundOnIcon size={17} />}
+          {soundMuted ? <SoundOffIcon size={16} /> : <SoundOnIcon size={16} />}
         </button>
 
         <button
@@ -305,7 +250,7 @@ export default function PackOpenerHud({
             if (typeof onToggleAnimations === 'function') onToggleAnimations();
           }}
         >
-          {animationsEnabled ? <MotionOnIcon size={17} /> : <MotionOffIcon size={17} />}
+          {animationsEnabled ? <MotionOnIcon size={16} /> : <MotionOffIcon size={16} />}
         </button>
 
         <button
@@ -319,7 +264,7 @@ export default function PackOpenerHud({
             if (typeof onToggleHaptics === 'function') onToggleHaptics();
           }}
         >
-          {hapticsEnabled ? <HapticsOnIcon size={17} /> : <HapticsOffIcon size={17} />}
+          {hapticsEnabled ? <HapticsOnIcon size={16} /> : <HapticsOffIcon size={16} />}
         </button>
       </div>
     </section>

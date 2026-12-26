@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_GUARANTEE_A,
   DEFAULT_GUARANTEE_B,
@@ -148,6 +148,7 @@ function getDraftOpenState({
 }
 
 export default function DraftsTab({
+  isActive = true,
   eventsByView = { latest: [], upcoming: [], old: [] },
   selectedView = 'latest',
   onSelectView,
@@ -174,6 +175,8 @@ export default function DraftsTab({
   const [infoTab, setInfoTab] = useState('rewards');
   const [poolFilter, setPoolFilter] = useState('ALL');
   const [clientNowMs, setClientNowMs] = useState(0);
+  const [showMobileStickyBar, setShowMobileStickyBar] = useState(true);
+  const draftsRootRef = useRef(null);
 
   useEffect(() => {
     const parsed = serverNowUtc ? Date.parse(String(serverNowUtc)) : NaN;
@@ -188,6 +191,48 @@ export default function DraftsTab({
     if (!currentList.length) return null;
     return currentList.find((evt) => evt.slug === selectedSlug) || currentList[0];
   }, [currentList, selectedSlug]);
+
+  // Fixed mobile Open ×1 / Open ×10 bar (bypasses global overflow-x:hidden on body
+  // which disables CSS position:sticky). Visible on load & moderate scroll, fades
+  // away once user scrolls deep past the top of Drafts or switches tabs.
+  useEffect(() => {
+    if (!isActive) {
+      setShowMobileStickyBar(false);
+      return undefined;
+    }
+
+    let rafId = 0;
+    const evaluate = () => {
+      rafId = 0;
+      const el = draftsRootRef.current;
+      if (!el) {
+        setShowMobileStickyBar(false);
+        return;
+      }
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0) {
+        setShowMobileStickyBar(false);
+        return;
+      }
+      const vh = window.innerHeight || 844;
+      const withinDraftsBand = rect.top > -900 && rect.bottom > vh - 120;
+      setShowMobileStickyBar(withinDraftsBand);
+    };
+
+    const onScrollOrResize = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(evaluate);
+    };
+
+    evaluate();
+    window.addEventListener('scroll', onScrollOrResize, { passive: true });
+    window.addEventListener('resize', onScrollOrResize, { passive: true });
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', onScrollOrResize);
+      window.removeEventListener('resize', onScrollOrResize);
+    };
+  }, [isActive, selectedEvent?.slug]);
 
   useEffect(() => {
     setHeroIndex(0);
@@ -382,7 +427,7 @@ export default function DraftsTab({
   };
 
   return (
-    <div className={styles.draftsShell}>
+    <div ref={draftsRootRef} className={styles.draftsShell}>
       {/* Compact top selector strip: Schedule tabs + horizontal draft pills */}
       <div className={styles.draftSelectorBar} aria-label="Draft events">
         <div role="tablist" aria-label="Draft schedule filter" className={styles.viewTabs}>
@@ -456,50 +501,45 @@ export default function DraftsTab({
         </div>
       ) : (
         <>
-          {/* Clean 2-column main workbench: Hero Stage + Sticky Action Dock */}
+          {/* Clean open workbench: Hero Arena + Pity + Sticky Open Bar */}
           <div className={styles.draftsWorkbench}>
             <section className={styles.stagePanel} aria-label="Selected draft preview">
-              <div className={styles.stageHeader}>
-                <div className={styles.stageTitleRow}>
-                  <div className={styles.stageTitleWrap}>
-                    <h2 className={styles.stageTitle}>{selectedEvent.name}</h2>
-                    {selectedEvent.draftLetter ? (
-                      <span className={styles.draftLetterTag}>
-                        {selectedEvent.draftLetter === 'SPECIAL' ? 'Special' : `Draft ${selectedEvent.draftLetter}`}
-                      </span>
-                    ) : null}
-                  </div>
-                  <div className={styles.badgeRow}>
-                    <span className={`${styles.sourceBadge} ${getSourceBadgeClass(sourceMeta.key)}`}>
-                      {sourceMeta.label}
+              <div className={styles.stageTitleRow}>
+                <div className={styles.stageTitleWrap}>
+                  <h2 className={styles.stageTitle}>{selectedEvent.name}</h2>
+                  {selectedEvent.draftLetter ? (
+                    <span className={styles.draftLetterTag}>
+                      {selectedEvent.draftLetter === 'SPECIAL' ? 'Special' : `Draft ${selectedEvent.draftLetter}`}
                     </span>
-                    <span
-                      className={styles.eventDates}
-                      title={formatDateRangeTooltip(selectedEvent.startAt, selectedEvent.expiresAt)}
-                    >
-                      {formatDateRangeLabel(selectedEvent.startAt, selectedEvent.expiresAt)}
-                    </span>
-                  </div>
+                  ) : null}
                 </div>
-
-                {selectedEvent.status === 'paused' ? (
-                  <div className={styles.pausedBanner} role="status">
-                    {PAUSED_BANNER_COPY}
-                    {selectedEvent.pauseReason ? (
-                      <p className={styles.pausedReason}>Note: {selectedEvent.pauseReason}</p>
-                    ) : null}
-                  </div>
-                ) : null}
+                <div className={styles.badgeRow}>
+                  <span
+                    className={styles.eventDates}
+                    title={formatDateRangeTooltip(selectedEvent.startAt, selectedEvent.expiresAt)}
+                  >
+                    {formatDateRangeLabel(selectedEvent.startAt, selectedEvent.expiresAt)}
+                  </span>
+                </div>
               </div>
+
+              {selectedEvent.status === 'paused' ? (
+                <div className={styles.pausedBanner} role="status">
+                  {PAUSED_BANNER_COPY}
+                  {selectedEvent.pauseReason ? (
+                    <p className={styles.pausedReason}>Note: {selectedEvent.pauseReason}</p>
+                  ) : null}
+                </div>
+              ) : null}
 
               <div className={styles.carouselShell} aria-label="Featured pool carousel">
                 <div className={styles.carouselTopRow}>
                   <div className={styles.carouselTitleGroup}>
                     <span className={styles.carouselPoolTitle}>
-                      {activeSlide.title}
+                      Pool {activeSlide.key}
                     </span>
                     <span className={styles.carouselPoolRange}>
-                      {activeSlide.range} · {activeSlide.count} card{activeSlide.count === 1 ? '' : 's'}
+                      {activeSlide.range} · {activeSlide.count}
                     </span>
                   </div>
                   <div className={styles.carouselControls}>
@@ -509,7 +549,7 @@ export default function DraftsTab({
                       aria-label="Previous featured pool"
                       onClick={() => cycleSlide(-1)}
                     >
-                      <ChevronLeftIcon size={17} />
+                      <ChevronLeftIcon size={16} />
                     </button>
                     <button
                       type="button"
@@ -517,7 +557,7 @@ export default function DraftsTab({
                       aria-label="Next featured pool"
                       onClick={() => cycleSlide(1)}
                     >
-                      <ChevronRightIcon size={17} />
+                      <ChevronRightIcon size={16} />
                     </button>
                   </div>
                 </div>
@@ -556,8 +596,6 @@ export default function DraftsTab({
                         </span>
                         <span className={styles.rangeCardCount}>{activeSlide.count} Players</span>
                       </div>
-                      <span className={styles.heroSlideTitle}>Pool {activeSlide.key}</span>
-                      <span className={styles.heroSlideSub}>{activeSlide.count} players · {activeSlide.range}</span>
                     </div>
                   )}
                 </div>
@@ -582,16 +620,14 @@ export default function DraftsTab({
               </div>
             </section>
 
-            {/* Right panel: Pity bars, Open ×1 / Open ×10, quick clickable Pool Odds */}
+            {/* Compact Pity + Open ×1 / ×10 (sticky on mobile inside draftsShell!) */}
             <aside className={styles.actionPanel} aria-label="Pity progress and pack actions">
-              <div className={styles.pitySection}>
-                <h3 className={styles.pityHeading}>Guarantee Progress</h3>
-
+              <div className={styles.pityCompactRow}>
                 <div className={styles.pityRow}>
                   <div className={styles.pityLabelRow}>
-                    <span>Pool B or higher</span>
+                    <span>Pool B+</span>
                     <span className={`${styles.pityCount} ${styles.pityCountBlue}`}>
-                      {pityBLeft} left
+                      {pityBLeft}
                     </span>
                   </div>
                   <div
@@ -604,16 +640,13 @@ export default function DraftsTab({
                   >
                     <div className={styles.pityFillB} style={{ width: `${pityBProgress}%` }} />
                   </div>
-                  {pityBLeft === 1 ? (
-                    <span className={styles.pityHint}>Guaranteed Pool B+ next pull</span>
-                  ) : null}
                 </div>
 
                 <div className={styles.pityRow}>
                   <div className={styles.pityLabelRow}>
                     <span>Pool A</span>
                     <span className={`${styles.pityCount} ${styles.pityCountGold}`}>
-                      {pityALeft} left
+                      {pityALeft}
                     </span>
                   </div>
                   <div
@@ -626,13 +659,10 @@ export default function DraftsTab({
                   >
                     <div className={styles.pityFillA} style={{ width: `${pityAProgress}%` }} />
                   </div>
-                  {pityALeft === 1 ? (
-                    <span className={styles.pityHint}>Guaranteed Pool A next pull</span>
-                  ) : null}
                 </div>
               </div>
 
-              <div className={styles.openCtaBar}>
+              <div className={styles.openCtaInline}>
                 <div className={styles.openBtnGrid}>
                   <button
                     type="button"
@@ -677,7 +707,7 @@ export default function DraftsTab({
                 ) : null}
               </div>
 
-              {/* Compact clickable pool summary */}
+              {/* Compact clickable pool summary (desktop right dock only) */}
               <div className={styles.poolQuickList} aria-label="Pool breakdown">
                 {(['A', 'B', 'C']).map((poolKey) => {
                   const pool = oddsBreakdown?.pools?.[poolKey] || null;
@@ -707,6 +737,10 @@ export default function DraftsTab({
                   );
                 })}
               </div>
+
+              <span className={`${styles.sourceBadge} ${styles.actionSourceChip} ${getSourceBadgeClass(sourceMeta.key)}`}>
+                {sourceMeta.label}
+              </span>
             </aside>
           </div>
 
@@ -920,6 +954,56 @@ export default function DraftsTab({
               </div>
             )}
           </section>
+
+          {/* Mobile-only fixed Open ×1 / Open ×10 bar: visible on load & moderate scroll,
+              smoothly hides once scrolled deep past Drafts or on other tabs. */}
+          <div
+            className={`${styles.mobileStickyOpenBar} ${showMobileStickyBar ? styles.mobileStickyOpenBarVisible : ''}`}
+            aria-label="Quick open actions"
+            aria-hidden={!showMobileStickyBar}
+          >
+            <div className={styles.mobileStickyOpenInner}>
+              <button
+                type="button"
+                className={`${styles.openBtn} ${styles.mobileOpenBtn}`}
+                disabled={open1State.disabled || isOpening}
+                onClick={() => {
+                  if (typeof onMenuClick === 'function') onMenuClick();
+                  if (typeof onOpenPacks === 'function' && selectedEvent) {
+                    onOpenPacks(selectedEvent, 1);
+                  }
+                }}
+              >
+                <span>{isOpening ? 'Opening…' : 'Open ×1'}</span>
+                <span className={styles.openBtnCost}>
+                  <TicketIcon size={11} /> 1
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className={`${styles.openBtn} ${styles.openBtnPrimary} ${styles.mobileOpenBtn}`}
+                disabled={open10State.disabled || isOpening}
+                onClick={() => {
+                  if (typeof onMenuClick === 'function') onMenuClick();
+                  if (typeof onOpenPacks === 'function' && selectedEvent) {
+                    onOpenPacks(selectedEvent, 10);
+                  }
+                }}
+              >
+                <span>{isOpening ? 'Opening…' : 'Open ×10'}</span>
+                <span className={styles.openBtnCost}>
+                  <TicketIcon size={11} /> 10
+                </span>
+              </button>
+            </div>
+            {combinedDisableReason ? (
+              <p className={styles.mobileStickyReason}>{combinedDisableReason}</p>
+            ) : null}
+            {openError ? (
+              <p className={styles.openError} role="alert">{openError}</p>
+            ) : null}
+          </div>
         </>
       )}
     </div>

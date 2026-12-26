@@ -81,28 +81,26 @@
   display: none;
 }
 
-/* ---------- Persistent HUD ---------- */
+/* ---------- Persistent Slim HUD ---------- */
 
 .hud {
   display: flex;
   flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 12px;
-  padding: 9px 12px;
-  background: linear-gradient(180deg, rgba(20, 24, 28, 0.96) 0%, rgba(15, 19, 23, 0.96) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 13px;
+  gap: 8px;
+  padding: 6px 2px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   position: relative;
   z-index: 50;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  min-width: 0;
 }
 
 .hudResources {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 8px 12px;
+  gap: 6px;
   min-width: 0;
   flex: 1 1 auto;
 }
@@ -111,37 +109,33 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  max-width: 100%;
+  min-width: 0;
 }
 
 .voucherPill {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 5px 11px;
-  border-radius: 10px;
-  background: rgba(245, 196, 81, 0.09);
+  gap: 6px;
+  min-height: 34px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(245, 196, 81, 0.1);
   border: 1px solid rgba(245, 196, 81, 0.28);
+  color: #FFE08A;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
   min-width: 0;
+}
+
+.voucherPill:hover {
+  background: rgba(245, 196, 81, 0.16);
 }
 
 .voucherPillFull {
   background: rgba(255, 107, 107, 0.1);
   border-color: rgba(255, 107, 107, 0.36);
-}
-
-.voucherTopRow {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 13.5px;
-  font-weight: 800;
-  color: #FFE08A;
-}
-
-.voucherPillFull .voucherTopRow {
   color: #FFA8A8;
 }
 
@@ -161,25 +155,25 @@
 
 .voucherResetLine {
   font-size: 11px;
-  color: #B9C4CD;
+  font-weight: 600;
+  color: #C7D1D9;
   font-variant-numeric: tabular-nums;
-  line-height: 1.2;
   white-space: nowrap;
-  padding-left: 8px;
-  border-left: 1px solid rgba(255, 255, 255, 0.12);
+  padding-left: 6px;
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 .collectionPillBtn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 5px 10px;
-  border-radius: 10px;
+  gap: 5px;
+  min-height: 34px;
+  padding: 4px 9px;
+  border-radius: 999px;
   border: 1px solid rgba(0, 194, 168, 0.28);
   background: rgba(0, 194, 168, 0.09);
   color: #E6EEF2;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
@@ -198,12 +192,6 @@
 
 .collectionPillCount {
   font-variant-numeric: tabular-nums;
-}
-
-.collectionPillLabel {
-  color: #98A0A6;
-  font-weight: 600;
-  font-size: 12px;
 }
 
 .infoBtn {
@@ -745,11 +733,50 @@
   font-size: 11px;
 }
 
+.pityCompactRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.openCtaInline {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.actionSourceChip {
+  align-self: flex-start;
+}
+
+.mobileStickyOpenBar {
+  display: none;
+}
+
+.mobileStickyOpenInner {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.mobileOpenBtn {
+  min-height: 46px;
+  padding: 7px 10px;
+  flex-direction: row;
+  gap: 7px;
+  border-radius: 999px;
+}
+
+.mobileStickyReason {
+  margin: 4px 0 0;
+  text-align: center;
+  font-size: 11px;
+  color: #FFB86B;
+}
+
 .rewardsDrawer {
-  background: #14181C;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 14px;
-  padding: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 14px 0 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -2051,11 +2078,11 @@
 
 @media (max-width: 767px) {
   .pageMain {
-    padding: 10px 10px 168px;
+    padding: 8px 10px 144px;
   }
 
   .shell {
-    gap: 10px;
+    gap: 6px;
   }
 
   .titleFull,
@@ -2068,54 +2095,55 @@
     display: inline;
   }
 
-  .pageSubtitle {
-    display: none;
-  }
-
   .pageTitle {
-    font-size: 20px;
+    font-size: 18px;
   }
 
+  .modeBadge {
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+
+  /* Single ultra-slim horizontal HUD row on mobile */
   .hud {
-    padding: 8px 10px;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-
-  .hudResources {
-    flex: 1 1 auto;
+    padding: 6px 0;
     gap: 6px;
     flex-wrap: nowrap;
   }
 
+  .hudResources {
+    flex: 1 1 auto;
+    gap: 5px;
+    flex-wrap: nowrap;
+  }
+
   .voucherPill {
-    padding: 5px 9px;
-    gap: 6px;
-    min-height: 36px;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 1px;
+    padding: 4px 8px;
+    min-height: 32px;
+    font-size: 12px;
+    gap: 4px;
   }
 
   .voucherResetLine {
-    padding-left: 0;
-    border-left: 0;
-    font-size: 10px;
+    display: none;
   }
 
   .collectionPillBtn {
-    padding: 5px 9px;
-    min-height: 36px;
-    font-size: 12.5px;
+    padding: 4px 8px;
+    min-height: 32px;
+    font-size: 12px;
   }
 
   .iconToggleGroup {
+    padding: 2px;
+    gap: 1px;
     margin-left: auto;
+    flex-shrink: 0;
   }
 
   .iconToggleBtn {
-    width: 36px;
-    height: 36px;
+    width: 30px;
+    height: 30px;
   }
 
   .hudPillWrap {
@@ -2123,33 +2151,42 @@
   }
 
   .popover {
-    left: 10px;
-    right: 10px;
+    left: 6px;
+    right: 6px;
     width: auto;
     top: calc(100% + 6px);
   }
 
-  /* Keep main 4-tab bar inline right below HUD so it never stacks onto StakeStickyBanner + MobileNavigation */
+  /* Slim underline tabs right below HUD */
   .tabBar {
     position: static;
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    border-radius: 11px;
-    padding: 3px;
-    gap: 2px;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 0;
+    padding: 0;
+    gap: 0;
   }
 
   .tabBtn {
     flex: 1 1 0;
     min-width: 0;
-    min-height: 40px;
-    padding: 6px 4px;
+    min-height: 38px;
+    padding: 6px 2px;
     font-size: 11.5px;
     gap: 4px;
+    border-radius: 0;
+  }
+
+  .tabBtn[aria-selected='true'] {
+    background: transparent;
   }
 
   .tabBtn[aria-selected='true']::after {
     inset: auto 8px 0;
+    border-block-end-width: 2px;
   }
 
   .tabBadge:not(.tabBadgeAlert) {
@@ -2160,80 +2197,170 @@
     position: absolute;
     top: 2px;
     right: 4px;
-    min-width: 16px;
-    height: 16px;
-    padding: 0 4px;
+    min-width: 15px;
+    height: 15px;
+    padding: 0 3px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 9.5px;
+    font-size: 9px;
     line-height: 1;
   }
 
   .topResumeBanner {
-    padding: 9px 11px;
+    padding: 8px 10px;
   }
 
   .topResumeBtn {
     width: 100%;
-    min-height: 38px;
+    min-height: 36px;
+  }
+
+  /* Clean zero-nested-box Drafts flow */
+  .draftsShell {
+    gap: 6px;
   }
 
   .draftSelectorBar {
-    padding: 8px;
-    gap: 8px;
+    padding: 0;
+    gap: 5px;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    flex-direction: column;
+    align-items: stretch;
   }
 
-  .stagePanel,
-  .actionPanel,
-  .rewardsDrawer {
-    padding: 12px;
-    gap: 11px;
+  .viewTabs {
+    flex-shrink: 0;
+    padding: 2px;
+    width: 100%;
+  }
+
+  .viewTabBtn {
+    min-height: 28px;
+    padding: 3px 6px;
+    font-size: 11px;
+  }
+
+  .eventPillBtn {
+    min-height: 28px;
+    padding: 4px 10px;
+    font-size: 11.5px;
+  }
+
+  .draftsWorkbench {
+    gap: 6px;
+  }
+
+  .stagePanel {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    padding: 2px 0 0;
+    gap: 4px;
+  }
+
+  .stageTitle {
+    font-size: 17px;
   }
 
   .carouselShell {
-    padding: 12px 10px 10px;
-    gap: 10px;
+    padding: 8px 8px 4px;
+    gap: 4px;
+    border-radius: 14px;
+  }
+
+  .carouselArrow {
+    width: 28px;
+    height: 28px;
   }
 
   .heroSlideRow {
-    gap: 7px;
+    gap: 6px;
   }
 
   .heroSlide {
-    flex: 0 1 150px;
-    padding: 8px 6px;
-    gap: 5px;
-  }
-
-  .heroSlideRow[data-count='1'] .heroSlide {
-    flex: 0 1 176px;
-  }
-
-  .cardArtLg {
-    width: min(116px, 100%);
-  }
-
-  .cardArtMd {
-    width: min(92px, 100%);
-  }
-
-  .openCtaBar {
-    position: static;
-    padding: 0;
-    margin: 0;
+    flex: 0 1 124px;
+    padding: 4px 4px;
+    gap: 2px;
     background: transparent;
-    border: 0;
+    border-color: transparent;
     box-shadow: none;
   }
 
-  .openBtn {
-    min-height: 48px;
+  .heroSlideRow[data-count='1'] .heroSlide {
+    flex: 0 1 132px;
   }
 
-  .poolQuickRow {
-    padding: 8px;
-    font-size: 11.5px;
+  .cardArtLg {
+    width: min(94px, 100%);
+  }
+
+  .cardArtMd {
+    width: min(86px, 100%);
+  }
+
+  .carouselDots {
+    gap: 4px;
+  }
+
+  .dotBtn {
+    width: 20px;
+    height: 16px;
+  }
+
+  /* Slim side-by-side pity bars only on mobile (CTA lives in fixed auto-hide bar below) */
+  .actionPanel {
+    background: transparent;
+    border: 0;
+    padding: 2px 0 0;
+    gap: 0;
+  }
+
+  .openCtaInline,
+  .poolQuickList,
+  .actionSourceChip {
+    display: none;
+  }
+
+  /* Fixed mobile Open ×1 / Open ×10 dock controlled by DraftsTab scroll band.
+     Uses position:fixed so global body overflow-x:hidden never breaks stickiness. */
+  .mobileStickyOpenBar {
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    bottom: calc(var(--zenith-mobile-nav-height, calc(65px + env(safe-area-inset-bottom, 0px))) + 62px);
+    z-index: 950;
+    padding: 5px;
+    border-radius: 999px;
+    background: rgba(10, 14, 19, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.45);
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(14px);
+    transition: opacity 180ms ease, transform 180ms ease;
+  }
+
+  .mobileStickyOpenBarVisible {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0);
+  }
+
+  .mobileStickyOpenInner .mobileOpenBtn {
+    min-height: 42px;
+    border-radius: 999px;
+  }
+
+  .rewardsDrawer {
+    padding: 10px 0 0;
+    gap: 10px;
   }
 
   .rewardGrid {
@@ -2276,42 +2403,12 @@
 }
 
 @media (max-width: 480px) {
-  .hud {
-    gap: 6px;
-  }
-
-  .hudResources {
-    flex-wrap: wrap;
-    flex: 1 1 100%;
-    justify-content: space-between;
-  }
-
-  .iconToggleGroup {
-    width: fit-content;
-    margin: 0 auto;
-    justify-content: center;
-  }
-
-  .iconToggleBtn {
-    flex: 0 0 46px;
-    width: 46px;
-    height: 34px;
-  }
-
-  .heroSlide {
-    padding: 6px 4px;
-  }
-
   .heroSlideTitle {
     font-size: 10px;
   }
 
   .heroSlideSub {
-    font-size: 10.5px;
-  }
-
-  .poolQuickEst {
-    display: none;
+    font-size: 10px;
   }
 
   .rewardGrid {
@@ -2491,14 +2588,16 @@
 }
 
 .revealHeader {
-  position: relative;
-  z-index: 5;
+  position: absolute;
+  top: 0;
+  inset-inline: 0;
+  z-index: 8;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
   padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 10px;
-  background: linear-gradient(180deg, rgba(4, 7, 11, 0.78) 0%, rgba(4, 7, 11, 0) 100%);
+  background: linear-gradient(180deg, rgba(4, 7, 11, 0.72) 0%, rgba(4, 7, 11, 0) 100%);
 }
 
 .revealTitleWrap {
@@ -2601,8 +2700,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  padding: 8px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+  justify-content: center;
+  padding: calc(64px + env(safe-area-inset-top, 0px)) 16px calc(108px + env(safe-area-inset-bottom, 0px));
   overflow-y: auto;
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
@@ -2610,26 +2709,28 @@
 
 .revealCardCenter {
   position: relative;
-  flex: 1 1 auto;
-  min-height: 0;
   width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 4px 0;
+  margin: auto 0;
 }
 
 .revealBottomDock {
-  position: relative;
-  z-index: 6;
-  width: min(420px, 100%);
+  position: absolute;
+  bottom: 0;
+  inset-inline: 0;
+  margin-inline: auto;
+  z-index: 8;
+  width: 100%;
+  max-width: 440px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  padding-top: 8px;
-  flex-shrink: 0;
+  padding: 12px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box;
 }
 
 .fcPrimaryPill {
@@ -3076,7 +3177,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 0 14px calc(16px + env(safe-area-inset-bottom, 0px));
+  padding: calc(64px + env(safe-area-inset-top, 0px)) 14px calc(16px + env(safe-area-inset-bottom, 0px));
   min-height: 0;
   flex: 1 1 auto;
 }

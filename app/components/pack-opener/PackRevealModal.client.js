@@ -352,8 +352,6 @@ export default function PackRevealModal({
 
     clearRevealTimers();
     audioManagerRef.current?.unlock?.();
-    audioManagerRef.current?.play?.('packTear');
-    audioManagerRef.current?.play?.('whiteFlash');
     const id = window.setTimeout(() => {
       setBeat(revealTier === 'A' ? 'stage' : revealTier === 'B' ? 'anticipation' : 'card');
       setPhase('revealing');
@@ -381,38 +379,22 @@ export default function PackRevealModal({
       setBeat('stage');
       audioManagerRef.current?.unlock?.();
       audioManagerRef.current?.play?.('poolA');
-      queue(() => {
-        setBeat('nation');
-        audioManagerRef.current?.play?.('beatTick', { step: 0 });
-      }, 900);
-      queue(() => {
-        setBeat('position');
-        audioManagerRef.current?.play?.('beatTick', { step: 1 });
-      }, 1950);
-      queue(() => {
-        setBeat('club');
-        audioManagerRef.current?.play?.('beatTick', { step: 2 });
-      }, 2950);
-      queue(() => {
-        setBeat('card');
-        audioManagerRef.current?.play?.('cardSlam', { tier: 'A' });
-      }, 3950);
-      queue(() => setBeat('settled'), 5050);
+      queue(() => setBeat('nation'), 900);
+      queue(() => setBeat('position'), 1900);
+      queue(() => setBeat('club'), 2900);
+      queue(() => setBeat('card'), 4000);
+      queue(() => setBeat('settled'), 5200);
     } else if (revealTier === 'B') {
       setBeat('anticipation');
       audioManagerRef.current?.unlock?.();
       audioManagerRef.current?.play?.('normalReveal');
-      queue(() => {
-        setBeat('card');
-        audioManagerRef.current?.play?.('cardSlam', { tier: 'B' });
-      }, 1150);
-      queue(() => setBeat('settled'), 2150);
+      queue(() => setBeat('card'), 1200);
+      queue(() => setBeat('settled'), 2200);
     } else {
       setBeat('card');
       audioManagerRef.current?.unlock?.();
       audioManagerRef.current?.play?.('normalReveal');
-      audioManagerRef.current?.play?.('cardSlam', { tier: 'C' });
-      queue(() => setBeat('settled'), 850);
+      queue(() => setBeat('settled'), 600);
     }
 
     return () => {

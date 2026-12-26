@@ -399,7 +399,6 @@ export default function ExtraTimeTab({
 
   const triggerWhiteFlash = useCallback(() => {
     audioManager?.unlock?.();
-    audioManager?.play?.('packTear');
     audioManager?.play?.('whiteFlash');
     if (!animationsEnabled) return;
     if (flashTimerRef.current) {
@@ -559,11 +558,7 @@ export default function ExtraTimeTab({
     if (typeof onMenuClick === 'function') onMenuClick();
 
     setFlippedIds((prev) => {
-      if (prev.includes(pid)) {
-        if (typeof onMenuClick === 'function') onMenuClick();
-        return prev;
-      }
-      audioManager?.play?.('beatTick', { step: Math.min(2, prev.length) });
+      if (prev.includes(pid)) return prev;
       return [...prev, pid];
     });
     setSelectedPlayerId(pid);

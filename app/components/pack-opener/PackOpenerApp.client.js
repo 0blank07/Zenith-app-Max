@@ -736,9 +736,6 @@ export default function PackOpenerApp({
             <span className={styles.titleFull}>FC Mobile Pack Opener &amp; Draft Simulator</span>
             <span className={styles.titleShort}>Pack Opener</span>
           </HeadingTag>
-          <p className={styles.pageSubtitle}>
-            Open event drafts, Extra Time picks &amp; track your collection.
-          </p>
         </div>
         <span
           className={styles.modeBadge}
@@ -881,6 +878,7 @@ export default function PackOpenerApp({
         className={styles.tabPanel}
       >
         <DraftsTab
+          isActive={activeTab === 'drafts'}
           eventsByView={eventsByView}
           selectedView={selectedView}
           onSelectView={handleSelectView}
