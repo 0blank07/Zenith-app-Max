@@ -967,6 +967,7 @@ export default function ExchangePanel({
 
       {/* Single-Card Celebration Reveal Modal on Exchange Completion */}
       <PackRevealModal
+        key={celebrationData?.key || 'exchange-celebration-closed'}
         open={Boolean(celebrationData)}
         revealKey={celebrationData?.key || ''}
         mode="single"

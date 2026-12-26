@@ -235,16 +235,20 @@ export default function PackRevealModal({
     return indexed;
   }, [hasPulls, safePulls, walkout]);
 
-  const initialSingleReveal = open && hasPulls && mode === 'single';
-  const [phase, setPhase] = useState(() => (
-    initialSingleReveal ? (animationsEnabled ? 'revealing' : 'reduced') : 'sealed'
-  ));
-  const [beat, setBeat] = useState(() => (
-    initialSingleReveal
-      ? (animationsEnabled ? (revealTier === 'A' ? 'stage' : revealTier === 'B' ? 'anticipation' : 'card') : 'settled')
-      : 'idle'
-  ));
-  phaseRef.current = phase;
+  const defaultPhaseForMode = mode === 'single'
+    ? (animationsEnabled ? 'revealing' : 'reduced')
+    : 'sealed';
+  const defaultBeatForMode = mode === 'single'
+    ? (animationsEnabled ? (revealTier === 'A' ? 'stage' : revealTier === 'B' ? 'anticipation' : 'card') : 'settled')
+    : 'idle';
+  const [stateRevealKey, setStateRevealKey] = useState(() => (open && hasPulls ? computedRevealKey : ''));
+  const [phase, setPhase] = useState(() => (open && hasPulls ? defaultPhaseForMode : 'sealed'));
+  const [beat, setBeat] = useState(() => (open && hasPulls ? defaultBeatForMode : 'idle'));
+  // Never paint a previous opening's summary/reveal frame when a new batch opens.
+  const isStaleKey = open && hasPulls && stateRevealKey !== computedRevealKey;
+  const effectivePhase = isStaleKey ? defaultPhaseForMode : phase;
+  const effectiveBeat = isStaleKey ? defaultBeatForMode : beat;
+  phaseRef.current = effectivePhase;
 
   const clearRevealTimers = useCallback(() => {
     for (const id of timersRef.current) {
@@ -257,13 +261,16 @@ export default function PackRevealModal({
     audioManagerRef.current?.stopAll?.();
   }, []);
 
-  // Reset modal phase cleanly whenever opened for a new batch/pick.
+  // Reset modal phase cleanly whenever closed or opened for a new batch/pick.
   useEffect(() => {
+    clearRevealTimers();
     if (!open || !hasPulls) {
-      clearRevealTimers();
+      setStateRevealKey('');
+      setPhase('sealed');
+      setBeat('idle');
       return undefined;
     }
-    clearRevealTimers();
+    setStateRevealKey(computedRevealKey);
     if (mode === 'single') {
       if (animationsEnabled) {
         setPhase('revealing');
@@ -283,17 +290,17 @@ export default function PackRevealModal({
 
   // If user toggles Animations OFF mid-reveal, immediately stop motion & audio.
   useEffect(() => {
-    if (open && phase === 'revealing' && !animationsEnabled) {
+    if (open && effectivePhase === 'revealing' && !animationsEnabled) {
       clearRevealTimers();
       stopRevealAudio();
       setPhase('reduced');
       setBeat('settled');
     }
-  }, [animationsEnabled, clearRevealTimers, open, phase, stopRevealAudio]);
+  }, [animationsEnabled, clearRevealTimers, effectivePhase, open, stopRevealAudio]);
 
   // Run the rarity-tiered walkout sequence ONCE for the single highest-OVR hero card.
   useEffect(() => {
-    if (!open || !hasPulls || phase !== 'revealing' || !animationsEnabled) {
+    if (!open || !hasPulls || effectivePhase !== 'revealing' || !animationsEnabled) {
       return undefined;
     }
 
@@ -328,7 +335,7 @@ export default function PackRevealModal({
     return () => {
       clearRevealTimers();
     };
-  }, [animationsEnabled, clearRevealTimers, computedRevealKey, hasPulls, open, phase, revealTier]);
+  }, [animationsEnabled, clearRevealTimers, computedRevealKey, effectivePhase, hasPulls, open, revealTier]);
 
   const handleSkipToSummary = useCallback(() => {
     clearRevealTimers();
@@ -470,8 +477,8 @@ export default function PackRevealModal({
       ? styles.revealStageTierB
       : styles.revealStageTierC;
 
-  const isSummary = phase === 'summary';
-  const showHeroSettled = phase === 'reduced' || (phase === 'revealing' && beat === 'settled');
+  const isSummary = effectivePhase === 'summary';
+  const showHeroSettled = effectivePhase === 'reduced' || (effectivePhase === 'revealing' && effectiveBeat === 'settled');
   const heroTriggerBadge = formatTriggerBadge(heroCard.triggerReason);
   const heroSourceLabel = heroCard.sourceLabel || formatCardSourceLabel({ acquiredVia: heroCard.acquiredVia });
   const headingText = isSummary
@@ -497,7 +504,7 @@ export default function PackRevealModal({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`${styles.modalDialog} ${styles.revealDialog} ${!isSummary ? tierStageClass : ''}`}
+        className={`${styles.modalDialog} ${styles.revealDialog} ${!isSummary && effectivePhase !== 'sealed' ? tierStageClass : ''}`}
       >
         {/* Top toolbar: title + Mute / Animations / Skip / Close */}
         <header className={styles.revealHeader}>
@@ -550,7 +557,7 @@ export default function PackRevealModal({
         </header>
 
         {/* Phase 1: Sealed pack tap-to-open */}
-        {phase === 'sealed' ? (
+        {effectivePhase === 'sealed' ? (
           <div className={styles.revealStageBody}>
             <button
               ref={primaryBtnRef}
@@ -569,11 +576,11 @@ export default function PackRevealModal({
         ) : null}
 
         {/* Phase 2: Rarity-tiered reveal sequence (original CSS/SVG only) */}
-        {phase === 'revealing' ? (
+        {effectivePhase === 'revealing' ? (
           <div
             className={`${styles.revealStageBody} ${styles.revealCinematicStage}`}
             data-tier={revealTier}
-            data-beat={beat}
+            data-beat={effectiveBeat}
             aria-live="polite"
           >
             <div className={styles.revealStageFx} aria-hidden="true">
@@ -597,14 +604,14 @@ export default function PackRevealModal({
             </div>
 
             {/* Pool A beat sequence: Stage -> Nation -> Position -> Club -> Hero Card Slam */}
-            {revealTier === 'A' && beat === 'stage' ? (
+            {revealTier === 'A' && effectiveBeat === 'stage' ? (
               <div className={styles.revealBeatCard}>
                 <span className={styles.revealTierPillA}>Walkout · Pool A</span>
                 <p className={styles.revealBeatTitle}>Stand by…</p>
               </div>
             ) : null}
 
-            {revealTier === 'A' && beat === 'nation' ? (
+            {revealTier === 'A' && effectiveBeat === 'nation' ? (
               <div className={styles.revealBeatCard}>
                 <span className={styles.revealTierPillA}>Nation</span>
                 {heroSnapshot.nationFlag ? (
@@ -620,7 +627,7 @@ export default function PackRevealModal({
               </div>
             ) : null}
 
-            {revealTier === 'A' && beat === 'position' ? (
+            {revealTier === 'A' && effectiveBeat === 'position' ? (
               <div className={styles.revealBeatCard}>
                 <span className={styles.revealTierPillA}>Position</span>
                 <div className={styles.revealPositionBadge}>
@@ -632,7 +639,7 @@ export default function PackRevealModal({
               </div>
             ) : null}
 
-            {revealTier === 'A' && beat === 'club' ? (
+            {revealTier === 'A' && effectiveBeat === 'club' ? (
               <div className={styles.revealBeatCard}>
                 <span className={styles.revealTierPillA}>Club</span>
                 {heroSnapshot.clubFlag ? (
@@ -648,7 +655,7 @@ export default function PackRevealModal({
               </div>
             ) : null}
 
-            {revealTier === 'B' && beat === 'anticipation' ? (
+            {revealTier === 'B' && effectiveBeat === 'anticipation' ? (
               <div className={styles.revealBeatCard}>
                 <div className={styles.revealFlareRing} aria-hidden="true" />
                 <span className={styles.revealTierPillB}>Enhanced Pull · {formatPoolDisplay(heroCard.pool)}</span>
@@ -656,7 +663,7 @@ export default function PackRevealModal({
               </div>
             ) : null}
 
-            {(beat === 'card' || beat === 'settled') ? (
+            {(effectiveBeat === 'card' || effectiveBeat === 'settled') ? (
               <div
                 className={`${styles.revealHeroShowcase} ${
                   revealTier === 'A'
@@ -713,7 +720,7 @@ export default function PackRevealModal({
         ) : null}
 
         {/* Phase 3: Animations OFF instant clean reveal */}
-        {phase === 'reduced' ? (
+        {effectivePhase === 'reduced' ? (
           <div className={styles.revealStageBody} aria-live="polite">
             <p className={styles.revealReducedNote}>Animations are off.</p>
             <div className={styles.revealHeroShowcase}>

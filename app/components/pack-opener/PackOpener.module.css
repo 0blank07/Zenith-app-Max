@@ -2324,7 +2324,7 @@
 .modalBackdrop {
   position: fixed;
   inset: 0;
-  z-index: 200;
+  z-index: 2000;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2340,6 +2340,7 @@
   position: relative;
   width: min(980px, 100%);
   max-height: min(90vh, 880px);
+  max-height: min(90dvh, 880px);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -2893,7 +2894,7 @@
 .etWhiteFlash {
   position: fixed;
   inset: 0;
-  z-index: 260;
+  z-index: 2200;
   pointer-events: none;
   background: radial-gradient(circle, #FFFFFF 0%, rgba(255, 255, 255, 0.88) 42%, rgba(224, 242, 254, 0) 100%);
   opacity: 0;
@@ -3460,30 +3461,57 @@
 
 @media (max-width: 767px) {
   .modalBackdrop {
-    padding: 10px;
-    align-items: flex-end;
+    padding: 8px;
+    align-items: center;
   }
 
   .modalDialog {
-    padding: 14px 12px;
+    padding: 12px;
+    gap: 10px;
     max-height: 92vh;
+    max-height: 92dvh;
     border-radius: 16px;
   }
 
   .revealSummaryGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
-    max-height: 56vh;
+    max-height: none;
+    flex: 1 1 auto;
+    min-height: 0;
   }
 
   .revealStageBody {
     min-height: 0;
-    padding: 12px 10px;
-    gap: 10px;
+    padding: 10px 8px;
+    gap: 8px;
+  }
+
+  .revealHeroShowcase {
+    gap: 7px;
   }
 
   .revealHeroArtWrap {
-    width: min(148px, 42vw);
+    width: min(132px, 34vw);
+  }
+
+  .revealContinueBtn {
+    width: 100%;
+    min-width: 0;
+    flex-shrink: 0;
+  }
+
+  .revealSummaryFooter {
+    flex-shrink: 0;
+  }
+
+  .revealDoneBtn {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .undoToast {
+    bottom: calc(var(--zenith-mobile-nav-height, calc(65px + env(safe-area-inset-bottom, 0px))) + 68px);
   }
 
   .etCard {
@@ -4142,7 +4170,7 @@
   left: 50%;
   bottom: 24px;
   transform: translateX(-50%);
-  z-index: 180;
+  z-index: 1200;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -5253,7 +5281,7 @@
 /* ---------- Share Pull Modal & Showcase Card ---------- */
 
 .shareModalBackdrop {
-  z-index: 220;
+  z-index: 2100;
 }
 
 .shareDialog {

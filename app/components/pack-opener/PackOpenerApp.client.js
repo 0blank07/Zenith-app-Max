@@ -847,6 +847,11 @@ export default function PackOpenerApp({
 
       {/* Tiered pack reveal modal */}
       <PackRevealModal
+        key={
+          lastOpenResult
+            ? `${lastOpenResult.batchId || 'draft'}-${lastOpenResult.pulls?.length || 0}-${lastOpenResult.pulls?.[0]?.inventoryItemId || ''}`
+            : 'draft-reveal-closed'
+        }
         open={Boolean(lastOpenResult?.pulls?.length)}
         revealKey={
           lastOpenResult
