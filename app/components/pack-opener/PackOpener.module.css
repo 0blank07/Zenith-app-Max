@@ -2909,6 +2909,11 @@
   box-shadow: 0 0 42px rgba(245, 196, 81, 0.45), inset 0 0 28px rgba(245, 196, 81, 0.22);
 }
 
+.revealStageTierB .revealTunnelCrest {
+  border-color: rgba(77, 168, 255, 0.78);
+  box-shadow: 0 0 42px rgba(77, 168, 255, 0.48), inset 0 0 28px rgba(125, 211, 252, 0.24);
+}
+
 .revealConfettiLayer {
   position: absolute;
   left: 50%;
@@ -2966,6 +2971,17 @@
   );
   pointer-events: none;
   z-index: 0;
+}
+
+.revealStageTierB .revealGoldBeam {
+  background: linear-gradient(
+    112deg,
+    transparent 34%,
+    rgba(56, 189, 248, 0.08) 44%,
+    rgba(125, 211, 252, 0.36) 50%,
+    rgba(56, 189, 248, 0.08) 56%,
+    transparent 66%
+  );
 }
 
 .revealSparks {
@@ -3032,6 +3048,10 @@
   filter: drop-shadow(0 12px 28px rgba(245, 196, 81, 0.42));
 }
 
+.revealStageTierB .revealEmblemImg {
+  filter: drop-shadow(0 12px 28px rgba(77, 168, 255, 0.48));
+}
+
 .revealEmblemSvg {
   width: 96px;
   height: 96px;
@@ -3051,6 +3071,12 @@
   font-weight: 900;
   letter-spacing: 0.04em;
   box-shadow: 0 0 42px rgba(245, 196, 81, 0.3);
+}
+
+.revealStageTierB .revealPositionBadge {
+  border-color: rgba(77, 168, 255, 0.78);
+  background: radial-gradient(circle, rgba(77, 168, 255, 0.26), rgba(10, 16, 26, 0.92));
+  box-shadow: 0 0 42px rgba(77, 168, 255, 0.34);
 }
 
 .revealBeatTitle {
@@ -4067,15 +4093,15 @@
   }
 
   .foilPackRipping {
-    animation: foilPackPunch 680ms cubic-bezier(0.18, 0.9, 0.28, 1) forwards;
+    animation: foilPackPunch 420ms cubic-bezier(0.18, 0.9, 0.28, 1) forwards;
   }
 
   .foilPackRipping .foilPackTopStrip {
-    animation: foilRipTop 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation: foilRipTop 400ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
   }
 
   .foilPackRipping .foilPackTearFlash {
-    animation: foilTearBurst 540ms ease-out forwards;
+    animation: foilTearBurst 380ms ease-out forwards;
   }
 
   .revealOpeningPulse {
@@ -4131,7 +4157,7 @@
   }
 
   .revealBeatCard {
-    animation: revealPopIn 320ms ease-out both;
+    animation: revealPopIn 240ms ease-out both;
   }
 
   .etWhiteFlash {

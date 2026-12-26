@@ -25,7 +25,7 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])'
 ].join(', ');
 
-const CONFETTI_PIECES = [
+const CONFETTI_PIECES_GOLD = [
   { id: 'c1', tx: '-140px', ty: '-130px', rot: '-260deg', color: '#FFE08A', delay: '0ms' },
   { id: 'c2', tx: '132px', ty: '-145px', rot: '240deg', color: '#5EEAD4', delay: '30ms' },
   { id: 'c3', tx: '-165px', ty: '-40px', rot: '-180deg', color: '#FFFFFF', delay: '50ms' },
@@ -43,6 +43,28 @@ const CONFETTI_PIECES = [
   { id: 'c15', tx: '-26px', ty: '-160px', rot: '-320deg', color: '#F5C451', delay: '15ms' },
   { id: 'c16', tx: '28px', ty: '-162px', rot: '310deg', color: '#5EEAD4', delay: '35ms' }
 ];
+
+const CONFETTI_PIECES_BLUE = CONFETTI_PIECES_GOLD.map((piece, idx) => ({
+  ...piece,
+  color: ['#BAE6FD', '#38BDF8', '#FFFFFF', '#7DD3FC', '#5EEAD4', '#4DA8FF'][idx % 6]
+}));
+
+// Synced to real cleared .m4a durations: cardpool-book-rare (2.55s) and normal-card-reveal (2.73s).
+const FOIL_RIP_MS = 420;
+const WALKOUT_TIMINGS_WITH_RIP = {
+  nation: 480,
+  position: 1180,
+  club: 1880,
+  card: 2580,
+  settled: 3580
+};
+const WALKOUT_TIMINGS_DIRECT = {
+  nation: 550,
+  position: 1250,
+  club: 1950,
+  card: 2650,
+  settled: 3650
+};
 
 function getFocusableElements(container) {
   if (!container) return [];
@@ -185,7 +207,8 @@ function SealedPackArtwork({ count = 1, title = 'Draft Pack', idPrefix = 'pack',
   );
 }
 
-function CrestPlaceholder({ label = 'FC' }) {
+function CrestPlaceholder({ label = 'FC', tier = 'A' }) {
+  const isBlue = tier === 'B';
   return (
     <svg
       className={styles.revealEmblemSvg}
@@ -196,11 +219,11 @@ function CrestPlaceholder({ label = 'FC' }) {
     >
       <path
         d="M40 8L68 19V40C68 56.5 56 67.5 40 73C24 67.5 12 56.5 12 40V19L40 8Z"
-        fill="rgba(245,196,81,0.16)"
-        stroke="#F5C451"
+        fill={isBlue ? 'rgba(77,168,255,0.16)' : 'rgba(245,196,81,0.16)'}
+        stroke={isBlue ? '#4DA8FF' : '#F5C451'}
         strokeWidth="3"
       />
-      <text x="40" y="47" textAnchor="middle" fill="#FFE08A" fontSize="20" fontWeight="900" fontFamily="system-ui, sans-serif">
+      <text x="40" y="47" textAnchor="middle" fill={isBlue ? '#BAE6FD' : '#FFE08A'} fontSize="20" fontWeight="900" fontFamily="system-ui, sans-serif">
         {String(label || 'FC').slice(0, 3).toUpperCase()}
       </text>
     </svg>
@@ -233,6 +256,7 @@ export default function PackRevealModal({
   const primaryBtnRef = useRef(null);
   const phaseRef = useRef('sealed');
   const playedRevealKeyRef = useRef('');
+  const startedWithRipRef = useRef(false);
   const closeModalRef = useRef(null);
   const skipToSummaryRef = useRef(null);
   const audioManagerRef = useRef(audioManager);
@@ -261,6 +285,7 @@ export default function PackRevealModal({
     () => resolveRevealTier(heroCard, celebrationTier),
     [celebrationTier, heroCard]
   );
+  const isWalkoutTier = revealTier === 'A' || revealTier === 'B';
 
   const sortedSummaryPulls = useMemo(() => {
     if (!hasPulls) return [];
@@ -286,7 +311,7 @@ export default function PackRevealModal({
     ? (animationsEnabled ? 'revealing' : 'reduced')
     : 'sealed';
   const defaultBeatForMode = mode === 'single'
-    ? (animationsEnabled ? (revealTier === 'A' ? 'stage' : revealTier === 'B' ? 'anticipation' : 'card') : 'settled')
+    ? (animationsEnabled ? (isWalkoutTier ? 'stage' : 'card') : 'settled')
     : 'idle';
   const [stateRevealKey, setStateRevealKey] = useState(() => (open && hasPulls ? computedRevealKey : ''));
   const [phase, setPhase] = useState(() => (open && hasPulls ? defaultPhaseForMode : 'sealed'));
@@ -321,11 +346,12 @@ export default function PackRevealModal({
     if (playedRevealKeyRef.current !== computedRevealKey) {
       playedRevealKeyRef.current = '';
     }
+    startedWithRipRef.current = false;
     setStateRevealKey(computedRevealKey);
     if (mode === 'single') {
       if (animationsEnabled) {
         setPhase('revealing');
-        setBeat(revealTier === 'A' ? 'stage' : revealTier === 'B' ? 'anticipation' : 'card');
+        setBeat(isWalkoutTier ? 'stage' : 'card');
       } else {
         setPhase('reduced');
         setBeat('settled');
@@ -358,19 +384,21 @@ export default function PackRevealModal({
     clearRevealTimers();
     audioManagerRef.current?.unlock?.();
     const id = window.setTimeout(() => {
-      setBeat(revealTier === 'A' ? 'stage' : revealTier === 'B' ? 'anticipation' : 'card');
+      setBeat(isWalkoutTier ? 'stage' : 'card');
       setPhase('revealing');
-    }, 680);
+    }, FOIL_RIP_MS);
     timersRef.current.push(id);
 
     return () => {
       clearRevealTimers();
     };
-  }, [animationsEnabled, clearRevealTimers, computedRevealKey, effectivePhase, hasPulls, open, revealTier]);
+  }, [animationsEnabled, clearRevealTimers, computedRevealKey, effectivePhase, hasPulls, isWalkoutTier, open]);
 
   const playRevealAudioForTier = useCallback((tier) => {
     const manager = audioManagerRef.current;
     if (!manager) return;
+    // Stop any lingering Extra Time white-flash track (8.85s) before starting the reveal cue.
+    manager.stopAll?.();
     manager.unlock?.();
     if (tier === 'A') {
       manager.play?.('poolA');
@@ -397,17 +425,14 @@ export default function PackRevealModal({
       playRevealAudioForTier(revealTier);
     }
 
-    if (revealTier === 'A') {
+    if (isWalkoutTier) {
+      const timings = startedWithRipRef.current ? WALKOUT_TIMINGS_WITH_RIP : WALKOUT_TIMINGS_DIRECT;
       setBeat('stage');
-      queue(() => setBeat('nation'), 900);
-      queue(() => setBeat('position'), 1900);
-      queue(() => setBeat('club'), 2900);
-      queue(() => setBeat('card'), 4000);
-      queue(() => setBeat('settled'), 5200);
-    } else if (revealTier === 'B') {
-      setBeat('anticipation');
-      queue(() => setBeat('card'), 1200);
-      queue(() => setBeat('settled'), 2200);
+      queue(() => setBeat('nation'), timings.nation);
+      queue(() => setBeat('position'), timings.position);
+      queue(() => setBeat('club'), timings.club);
+      queue(() => setBeat('card'), timings.card);
+      queue(() => setBeat('settled'), timings.settled);
     } else {
       setBeat('card');
       queue(() => setBeat('settled'), 600);
@@ -416,7 +441,7 @@ export default function PackRevealModal({
     return () => {
       clearRevealTimers();
     };
-  }, [animationsEnabled, clearRevealTimers, computedRevealKey, effectivePhase, hasPulls, open, playRevealAudioForTier, revealTier]);
+  }, [animationsEnabled, clearRevealTimers, computedRevealKey, effectivePhase, hasPulls, isWalkoutTier, open, playRevealAudioForTier, revealTier]);
 
   const handleSkipToSummary = useCallback(() => {
     clearRevealTimers();
@@ -437,36 +462,37 @@ export default function PackRevealModal({
   skipToSummaryRef.current = handleSkipToSummary;
 
   const handleStartReveal = useCallback(() => {
-    if (typeof onMenuClick === 'function') onMenuClick();
     audioManager?.unlock?.();
     if (!animationsEnabled) {
+      startedWithRipRef.current = false;
       playRevealAudioForTier(revealTier);
       setPhase('reduced');
       setBeat('settled');
       return;
     }
     // Fire reveal SFX directly inside the click gesture so browsers never block it.
+    startedWithRipRef.current = true;
     playedRevealKeyRef.current = computedRevealKey;
     playRevealAudioForTier(revealTier);
     setBeat('idle');
     setPhase('opening');
-  }, [animationsEnabled, audioManager, computedRevealKey, onMenuClick, playRevealAudioForTier, revealTier]);
+  }, [animationsEnabled, audioManager, computedRevealKey, playRevealAudioForTier, revealTier]);
 
   const handleReplayWalkout = useCallback(() => {
     clearRevealTimers();
     stopRevealAudio();
-    if (typeof onMenuClick === 'function') onMenuClick();
     audioManager?.unlock?.();
     if (!animationsEnabled) {
       setPhase('reduced');
       setBeat('settled');
       return;
     }
+    startedWithRipRef.current = false;
     playedRevealKeyRef.current = computedRevealKey;
     playRevealAudioForTier(revealTier);
-    setBeat(revealTier === 'A' ? 'stage' : revealTier === 'B' ? 'anticipation' : 'card');
+    setBeat(isWalkoutTier ? 'stage' : 'card');
     setPhase('revealing');
-  }, [animationsEnabled, audioManager, clearRevealTimers, computedRevealKey, onMenuClick, playRevealAudioForTier, revealTier, stopRevealAudio]);
+  }, [animationsEnabled, audioManager, clearRevealTimers, computedRevealKey, isWalkoutTier, playRevealAudioForTier, revealTier, stopRevealAudio]);
 
   const handleToggleAnimationsClick = useCallback(() => {
     if (typeof onMenuClick === 'function') onMenuClick();
@@ -713,8 +739,8 @@ export default function PackRevealModal({
             aria-live="polite"
           >
             <div className={styles.revealStageFx} aria-hidden="true">
-              {revealTier === 'A' ? <div className={styles.revealGoldBeam} /> : null}
-              {(revealTier === 'A' || revealTier === 'B') ? (
+              {isWalkoutTier ? <div className={styles.revealGoldBeam} /> : null}
+              {isWalkoutTier ? (
                 <div className={styles.revealSparks}>
                   {REVEAL_SPARKS.map((spark) => (
                     <span
@@ -732,14 +758,16 @@ export default function PackRevealModal({
               ) : null}
             </div>
 
-            {revealTier === 'A' && effectiveBeat === 'stage' ? (
+            {isWalkoutTier && effectiveBeat === 'stage' ? (
               <div className={styles.revealBeatCard}>
-                <span className={styles.revealTierPillA}>Walkout</span>
+                <span className={revealTier === 'B' ? styles.revealTierPillB : styles.revealTierPillA}>
+                  Walkout
+                </span>
                 <div className={styles.revealTunnelCrest} aria-hidden="true" />
               </div>
             ) : null}
 
-            {revealTier === 'A' && effectiveBeat === 'nation' ? (
+            {isWalkoutTier && effectiveBeat === 'nation' ? (
               <div className={styles.revealBeatCard}>
                 {heroSnapshot.nationFlag ? (
                   <img
@@ -748,13 +776,16 @@ export default function PackRevealModal({
                     className={styles.revealEmblemImg}
                   />
                 ) : (
-                  <CrestPlaceholder label={heroSnapshot.nation ? heroSnapshot.nation.slice(0, 3) : 'NAT'} />
+                  <CrestPlaceholder
+                    label={heroSnapshot.nation ? heroSnapshot.nation.slice(0, 3) : 'NAT'}
+                    tier={revealTier}
+                  />
                 )}
                 <p className={styles.revealBeatTitle}>{heroSnapshot.nation || 'Nation'}</p>
               </div>
             ) : null}
 
-            {revealTier === 'A' && effectiveBeat === 'position' ? (
+            {isWalkoutTier && effectiveBeat === 'position' ? (
               <div className={styles.revealBeatCard}>
                 <div className={styles.revealPositionBadge}>
                   {String(heroSnapshot.position || heroCard.position || 'FC').toUpperCase()}
@@ -765,7 +796,7 @@ export default function PackRevealModal({
               </div>
             ) : null}
 
-            {revealTier === 'A' && effectiveBeat === 'club' ? (
+            {isWalkoutTier && effectiveBeat === 'club' ? (
               <div className={styles.revealBeatCard}>
                 {heroSnapshot.clubFlag ? (
                   <img
@@ -774,25 +805,21 @@ export default function PackRevealModal({
                     className={styles.revealEmblemImg}
                   />
                 ) : (
-                  <CrestPlaceholder label={heroSnapshot.club ? heroSnapshot.club.slice(0, 3) : 'CLB'} />
+                  <CrestPlaceholder
+                    label={heroSnapshot.club ? heroSnapshot.club.slice(0, 3) : 'CLB'}
+                    tier={revealTier}
+                  />
                 )}
                 <p className={styles.revealBeatTitle}>{heroSnapshot.club || 'Club'}</p>
-              </div>
-            ) : null}
-
-            {revealTier === 'B' && effectiveBeat === 'anticipation' ? (
-              <div className={styles.revealBeatCard}>
-                <div className={styles.revealFlareRing} aria-hidden="true" />
-                <span className={styles.revealTierPillB}>{formatPoolDisplay(heroCard.pool)}</span>
               </div>
             ) : null}
 
             {(effectiveBeat === 'card' || effectiveBeat === 'settled') ? (
               <>
                 <div className={styles.revealCardCenter}>
-                  {(revealTier === 'A' || revealTier === 'B') ? (
+                  {isWalkoutTier ? (
                     <div className={styles.revealConfettiLayer} aria-hidden="true">
-                      {CONFETTI_PIECES.map((piece) => (
+                      {(revealTier === 'B' ? CONFETTI_PIECES_BLUE : CONFETTI_PIECES_GOLD).map((piece) => (
                         <span
                           key={piece.id}
                           className={styles.revealConfetti}
