@@ -920,10 +920,6 @@ export default function DraftsTab({
               </div>
             )}
           </section>
-
-          <p className={styles.draftFootnote}>
-            Fan-made simulation tool by ZenithFCM. Not affiliated with, endorsed by, or connected to EA Sports or FC Mobile.
-          </p>
         </>
       )}
     </div>

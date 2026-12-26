@@ -15,24 +15,22 @@ import {
   guestClaimExtraTimePick,
   guestOpenExtraTimePick
 } from './guest-store';
-import { PackCardArt } from './PackCardArt';
+import { PackCardArt, TicketIcon } from './PackCardArt';
 import PackRevealModal from './PackRevealModal.client';
 import styles from './PackOpener.module.css';
 
 const POOL_META = Object.freeze({
   top50: Object.freeze({
     key: 'top50',
-    title: 'Extra Time Top 50',
-    shortTitle: 'Top 50',
-    tagline: 'Highest-rated top 50 player pool · 4-choose-1 interactive pick',
+    title: 'Top 50',
+    shortTitle: 'TOP 50',
     celebrationTier: 'A',
     accentClass: 'top50'
   }),
   top100: Object.freeze({
     key: 'top100',
-    title: 'Extra Time Top 100',
-    shortTitle: 'Top 100',
-    tagline: 'Expanded top 100 player pool · 4-choose-1 interactive pick',
+    title: 'Top 100',
+    shortTitle: 'TOP 100',
     celebrationTier: 'A',
     accentClass: 'top100'
   })
@@ -219,9 +217,9 @@ function ExtraTimeOddsModal({ pool, poolType, onClose, onMenuClick }) {
       >
         <header className={styles.etModalHeader}>
           <div>
-            <h2 id={titleId} className={styles.etModalTitle}>{meta.title} — Pool Odds</h2>
+            <h2 id={titleId} className={styles.etModalTitle}>{meta.title} Odds</h2>
             <p className={styles.etModalSubtitle}>
-              {odds.playerRows.length} players · Derived directly from weightPpm single-draw weights
+              {odds.playerRows.length} cards · Single-draw %
             </p>
           </div>
           <button
@@ -239,10 +237,6 @@ function ExtraTimeOddsModal({ pool, poolType, onClose, onMenuClick }) {
         </header>
 
         <div className={styles.etOddsScroll}>
-          <p className={styles.disclaimer}>
-            Fan-made simulation tool by ZenithFCM. Percentages show each card&apos;s Base single-draw weight share before sampling 4 unique cards without replacement. Not affiliated with, endorsed by, or connected to EA Sports or FC Mobile.
-          </p>
-
           {odds.playerRows.length === 0 ? (
             <div className={styles.emptyBox}>No active Extra Time players published for this pool yet.</div>
           ) : (
@@ -405,6 +399,7 @@ export default function ExtraTimeTab({
 
   const triggerWhiteFlash = useCallback(() => {
     audioManager?.unlock?.();
+    audioManager?.play?.('packTear');
     audioManager?.play?.('whiteFlash');
     if (!animationsEnabled) return;
     if (flashTimerRef.current) {
@@ -564,7 +559,11 @@ export default function ExtraTimeTab({
     if (typeof onMenuClick === 'function') onMenuClick();
 
     setFlippedIds((prev) => {
-      if (prev.includes(pid)) return prev;
+      if (prev.includes(pid)) {
+        if (typeof onMenuClick === 'function') onMenuClick();
+        return prev;
+      }
+      audioManager?.play?.('beatTick', { step: Math.min(2, prev.length) });
       return [...prev, pid];
     });
     setSelectedPlayerId(pid);
@@ -691,17 +690,9 @@ export default function ExtraTimeTab({
       {flashActive ? <div className={styles.etWhiteFlash} aria-hidden="true" /> : null}
 
       <header className={styles.etHeader}>
-        <div>
-          <h2 className={styles.etTitle}>Extra Time Player Picks</h2>
-          <p className={styles.etSubtitle}>
-            Spend vouchers on daily Top 50 or Top 100 picks to choose 1 of 4 unique cards. Daily limits reset at 00:00 UTC.
-          </p>
-        </div>
+        <h2 className={styles.etTitle}>Extra Time</h2>
+        <span className={styles.etResetChip}>00:00 UTC</span>
       </header>
-
-      <p className={styles.disclaimer}>
-        Fan-made simulation tool by ZenithFCM. Extra Time odds are derived directly from each pool&apos;s published weightPpm values. Not affiliated with, endorsed by, or connected to EA Sports or FC Mobile.
-      </p>
 
       {errorMsg ? (
         <div className={styles.openError} role="alert">{errorMsg}</div>
@@ -802,61 +793,68 @@ export default function ExtraTimeTab({
               className={`${styles.etCard} ${poolKey === 'top50' ? styles.etCardTop50 : styles.etCardTop100}`}
             >
               <div className={styles.etCardHead}>
-                <div>
+                <div className={styles.etCardTitleGroup}>
                   <span className={poolKey === 'top50' ? styles.etTierBadgeGold : styles.etTierBadgeBlue}>
-                    {meta.shortTitle} · 4-Choose-1
+                    {meta.shortTitle}
                   </span>
-                  <h3 className={styles.etCardTitle}>{meta.title}</h3>
-                  <p className={styles.etCardTagline}>{meta.tagline}</p>
+                  <span className={styles.etFormatPill}>1 of {config.pickCount}</span>
                 </div>
                 <span className={styles.etDailyBadge}>
-                  {isUnlimited ? 'Unlimited (admin)' : `${leftToday}/${dailyLimit} left today`}
+                  {isUnlimited ? '∞' : `${leftToday}/${dailyLimit} left`}
                 </span>
               </div>
 
               {previewCards.length > 0 ? (
-                <div className={styles.etPreviewRow} aria-label={`${meta.title} featured players`}>
-                  {previewCards.map((entry) => (
-                    <div key={String(entry.playerId)} className={styles.etPreviewMini}>
-                      <PackCardArt
-                        snapshot={{
-                          ...(entry.cardSnapshot || {}),
-                          ovr: entry.ovr,
-                          position: entry.position,
-                          name: entry.cardSnapshot?.name || String(entry.playerId)
-                        }}
-                        size="sm"
-                        showUntradable={false}
-                      />
-                    </div>
-                  ))}
+                <div className={styles.etFanStage} aria-label={`${meta.title} featured players`}>
+                  <div className={styles.etFanRow} data-count={previewCards.length}>
+                    {previewCards.map((entry, idx) => (
+                      <div
+                        key={String(entry.playerId)}
+                        className={`${styles.etFanCard} ${
+                          idx === 0
+                            ? styles.etFanCenter
+                            : idx === 1
+                              ? styles.etFanLeft
+                              : styles.etFanRight
+                        }`}
+                      >
+                        <PackCardArt
+                          snapshot={{
+                            ...(entry.cardSnapshot || {}),
+                            ovr: entry.ovr,
+                            position: entry.position,
+                            name: entry.cardSnapshot?.name || String(entry.playerId)
+                          }}
+                          size="lg"
+                          showUntradable={false}
+                        />
+                      </div>
+                    ))}
+                  </div>
                 </div>
               ) : (
                 <div className={styles.emptyBox}>
-                  {poolsLoading ? 'Loading featured players…' : 'No players published in this Extra Time pool yet.'}
+                  {poolsLoading ? 'Loading…' : 'Pool not published yet.'}
                 </div>
               )}
 
-              <div className={styles.etMetaStats}>
-                <div className={styles.stageStatBox}>
-                  <span className={styles.stageStatLabel}>Cost</span>
-                  <span className={styles.stageStatValue}>{cost} vouchers</span>
-                </div>
-                <div className={styles.stageStatBox}>
-                  <span className={styles.stageStatLabel}>Pool Size</span>
-                  <span className={styles.stageStatValue}>{playerCount || config.poolSize} cards</span>
-                </div>
-                <div className={styles.stageStatBox}>
-                  <span className={styles.stageStatLabel}>Format</span>
-                  <span className={styles.stageStatValue}>Pick 1 of {config.pickCount}</span>
-                </div>
+              <div className={styles.etMetaPills}>
+                <span className={styles.etMetaPill}>
+                  <TicketIcon size={13} /> {cost}
+                </span>
+                <span className={styles.etMetaPill}>
+                  {playerCount || config.poolSize} cards
+                </span>
+                <span className={styles.etMetaPill}>
+                  Pick 1/{config.pickCount}
+                </span>
               </div>
 
               <div className={styles.etCardActions}>
                 {pendingPick ? (
                   <button
                     type="button"
-                    className={`${styles.openBtn} ${styles.openBtnPrimary}`}
+                    className={`${styles.openBtn} ${styles.etOpenCta}`}
                     onClick={() => {
                       audioManager?.unlock?.();
                       if (typeof onMenuClick === 'function') onMenuClick();
@@ -864,17 +862,18 @@ export default function ExtraTimeTab({
                     }}
                   >
                     <span>Resume Pick</span>
-                    <span className={styles.openBtnCost}>4 cards waiting</span>
                   </button>
                 ) : (
                   <button
                     type="button"
-                    className={`${styles.openBtn} ${styles.openBtnPrimary}`}
+                    className={`${styles.openBtn} ${poolKey === 'top50' ? styles.etOpenCtaGold : styles.etOpenCta}`}
                     disabled={buttonDisabled || isBusy}
                     onClick={() => handleOpenPick(poolKey)}
                   >
                     <span>{isThisOpening ? 'Opening…' : 'Open Pick'}</span>
-                    <span className={styles.openBtnCost}>{cost} vouchers</span>
+                    <span className={styles.openBtnCost}>
+                      <TicketIcon size={12} /> {cost}
+                    </span>
                   </button>
                 )}
 
@@ -886,7 +885,7 @@ export default function ExtraTimeTab({
                     setOddsModalType(poolKey);
                   }}
                 >
-                  View Odds
+                  Odds
                 </button>
               </div>
 
@@ -915,25 +914,31 @@ export default function ExtraTimeTab({
         />
       ) : null}
 
-      {/* Interactive 4-Choose-1 Flip Pick Modal */}
+      {/* Full-screen Stadium 4-Choose-1 Flip Pick Arena */}
       {activePick ? (
-        <div className={styles.modalBackdrop} role="presentation">
+        <div className={`${styles.modalBackdrop} ${styles.etPickBackdrop}`} role="presentation">
           <div
             ref={pickDialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby={pickTitleId}
             tabIndex={-1}
-            className={`${styles.modalDialog} ${styles.etPickDialog}`}
+            className={`${styles.etPickFullscreen} ${
+              String(activePick.poolType).toLowerCase() === 'top50' ? styles.etPickThemeGold : styles.etPickThemeBlue
+            }`}
           >
-            <header className={styles.etModalHeader}>
-              <div>
-                <h2 id={pickTitleId} className={styles.etModalTitle}>
-                  {getPoolDisplayTitle(activePick.poolType)} — Choose 1 of 4
-                </h2>
-                <p className={styles.etModalSubtitle}>
-                  Tap each card to flip and select your favorite. Closing keeps your exact 4 cards saved.
-                </p>
+            <div className={styles.stadiumBackdropFx} aria-hidden="true">
+              <div className={styles.stadiumBeamLeft} />
+              <div className={styles.stadiumBeamRight} />
+              <div className={styles.stadiumPitchFloor} />
+            </div>
+
+            <header className={styles.etPickTopBar}>
+              <div className={styles.etPickTitleGroup}>
+                <span className={String(activePick.poolType).toLowerCase() === 'top50' ? styles.etTierBadgeGold : styles.etTierBadgeBlue}>
+                  {String(activePick.poolType).toLowerCase() === 'top50' ? 'TOP 50' : 'TOP 100'}
+                </span>
+                <h2 id={pickTitleId} className={styles.etPickTitle}>Pick 1 of 4</h2>
               </div>
               <div className={styles.revealToolbar}>
                 <button
@@ -941,7 +946,7 @@ export default function ExtraTimeTab({
                   className={styles.revealToolBtn}
                   onClick={handleRevealAll}
                 >
-                  Reveal all
+                  Flip all
                 </button>
                 <button
                   type="button"
@@ -951,92 +956,85 @@ export default function ExtraTimeTab({
                     closePickDrawer();
                   }}
                 >
-                  Save for later
+                  Later
                 </button>
               </div>
             </header>
 
-            <div className={styles.etPickGrid}>
-              {(Array.isArray(activePick.choices) ? activePick.choices : []).map((choice, idx) => {
-                const pid = String(choice?.playerId || idx);
-                const isFlipped = flippedIds.includes(pid);
-                const isSelected = selectedPlayerId === pid;
-                const snapshot = normalizeChoiceSnapshot(choice);
-                const choiceOddsPct = Number.isFinite(Number(choice?.baseOddsPpm))
-                  ? Number(choice.baseOddsPpm) / 10000
-                  : null;
+            <div className={styles.etPickArenaBody}>
+              <div className={styles.etPickGrid}>
+                {(Array.isArray(activePick.choices) ? activePick.choices : []).map((choice, idx) => {
+                  const pid = String(choice?.playerId || idx);
+                  const isFlipped = flippedIds.includes(pid);
+                  const isSelected = selectedPlayerId === pid;
+                  const snapshot = normalizeChoiceSnapshot(choice);
 
-                return (
-                  <button
-                    key={pid}
-                    type="button"
-                    className={`${styles.etFlipCard} ${isFlipped ? styles.etFlipCardFlipped : ''} ${
-                      isSelected ? styles.etFlipCardSelected : ''
-                    } ${!animationsEnabled ? styles.etFlipCardInstant : ''}`}
-                    aria-pressed={isSelected}
-                    aria-label={
-                      isFlipped
-                        ? `Select ${snapshot.name}, ${snapshot.ovr} OVR ${String(snapshot.position || '').toUpperCase()}`
-                        : `Reveal card ${idx + 1} of ${activePick.choices.length}`
-                    }
-                    onClick={() => handleCardInteract(choice)}
-                  >
-                    <div className={styles.etFlipInner}>
-                      {/* Card Back (face-down) */}
-                      <div className={styles.etFlipBack} aria-hidden={isFlipped}>
-                        <span className={styles.etCardBackTag}>
-                          {String(activePick.poolType).toLowerCase() === 'top50' ? 'TOP 50' : 'TOP 100'}
-                        </span>
-                        <span className={styles.etCardBackNum}>#{idx + 1}</span>
-                        <span className={styles.etCardBackTap}>Tap to flip</span>
-                      </div>
-
-                      {/* Card Front (face-up) */}
-                      <div className={styles.etFlipFront} aria-hidden={!isFlipped}>
-                        {isSelected ? (
-                          <span className={styles.etSelectedTag}>Selected</span>
-                        ) : null}
-                        <PackCardArt snapshot={snapshot} size="md" showUntradable={false} />
-                        <span className={styles.etChoiceName} title={snapshot.name}>
-                          {snapshot.name}
-                        </span>
-                        <span className={styles.etChoiceMeta}>
-                          <strong>{snapshot.ovr}</strong> · {String(snapshot.position || '').toUpperCase()}
-                        </span>
-                        {choiceOddsPct !== null ? (
-                          <span className={styles.etChoiceOdds}>
-                            {formatPct(choiceOddsPct)} base
+                  return (
+                    <button
+                      key={pid}
+                      type="button"
+                      className={`${styles.etFlipCard} ${isFlipped ? styles.etFlipCardFlipped : ''} ${
+                        isSelected ? styles.etFlipCardSelected : ''
+                      } ${!animationsEnabled ? styles.etFlipCardInstant : ''}`}
+                      aria-pressed={isSelected}
+                      aria-label={
+                        isFlipped
+                          ? `Select ${snapshot.name}, ${snapshot.ovr} OVR ${String(snapshot.position || '').toUpperCase()}`
+                          : `Reveal card ${idx + 1} of ${activePick.choices.length}`
+                      }
+                      onClick={() => handleCardInteract(choice)}
+                    >
+                      <div className={styles.etFlipInner}>
+                        {/* Card Back (face-down) */}
+                        <div className={styles.etFlipBack} aria-hidden={isFlipped}>
+                          <span className={styles.etCardBackTag}>
+                            {String(activePick.poolType).toLowerCase() === 'top50' ? 'TOP 50' : 'TOP 100'}
                           </span>
-                        ) : null}
+                          <span className={styles.etCardBackDiamond} aria-hidden="true" />
+                          <span className={styles.etCardBackNum}>#{idx + 1}</span>
+                          <span className={styles.etCardBackTap}>TAP</span>
+                        </div>
+
+                        {/* Card Front (face-up) */}
+                        <div className={styles.etFlipFront} aria-hidden={!isFlipped}>
+                          <PackCardArt snapshot={snapshot} size="lg" showUntradable={false} />
+                          <span className={styles.etChoiceName} title={snapshot.name}>
+                            {snapshot.name}
+                          </span>
+                          <span className={styles.etChoiceMeta}>
+                            <strong>{snapshot.ovr}</strong> · {String(snapshot.position || '').toUpperCase()}
+                          </span>
+                          <span
+                            className={`${styles.etCheckCircle} ${isSelected ? styles.etCheckCircleActive : ''}`}
+                            aria-hidden="true"
+                          >
+                            {isSelected ? '✓' : ''}
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                  </button>
-                );
-              })}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {inventoryFull ? (
-              <p className={styles.openError} role="alert">
-                Collection cap reached ({activeInventoryCount}/{maxInventoryItems}). Free 1 slot in My Collection before confirming.
+              <p className={`${styles.openError} ${styles.etPickError}`} role="alert">
+                Collection full ({activeInventoryCount}/{maxInventoryItems}). Free 1 slot first.
               </p>
             ) : null}
             {pickError ? (
-              <p className={styles.openError} role="alert">{pickError}</p>
+              <p className={`${styles.openError} ${styles.etPickError}`} role="alert">{pickError}</p>
             ) : null}
 
             <footer className={styles.etPickFooter}>
-              <span className={styles.etPickHint}>
-                {selectedPlayerId
-                  ? 'Ready to claim your selected player.'
-                  : 'Flip and select 1 card to confirm.'}
-              </span>
               <button
                 type="button"
-                className={`${styles.openBtn} ${styles.openBtnPrimary} ${styles.etConfirmBtn}`}
+                className={`${styles.fcPrimaryPill} ${styles.etConfirmBtn}`}
                 disabled={!selectedPlayerId || isClaiming || inventoryFull}
                 onClick={handleConfirmPick}
               >
-                {isClaiming ? 'Claiming…' : 'Confirm Pick'}
+                {isClaiming ? 'Claiming…' : selectedPlayerId ? 'Confirm Selection' : 'Tap a card to pick'}
               </button>
             </footer>
           </div>

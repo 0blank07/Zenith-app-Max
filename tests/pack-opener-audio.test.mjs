@@ -248,6 +248,56 @@ test('setMuted(true) blocks all future play() calls and persists in storage', as
   assert.equal(harnessB.instances[0].playCalls, 1);
 });
 
+test('procedural Web Audio cues (packTear, beatTick, cardSlam) respect mute and stopAll', async () => {
+  const started = [];
+  const stopped = [];
+  const makeNode = (kind) => ({
+    kind,
+    type: '',
+    buffer: null,
+    frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
+    Q: { setValueAtTime() {} },
+    gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} },
+    connect() {},
+    disconnect() {},
+    start() { started.push(kind); },
+    stop() { stopped.push(kind); }
+  });
+
+  class FakeAudioContext {
+    constructor() {
+      this.state = 'running';
+      this.currentTime = 0;
+      this.sampleRate = 44100;
+      this.destination = {};
+    }
+    createBuffer(_ch, len) { return { getChannelData: () => new Float32Array(len) }; }
+    createBufferSource() { return makeNode('noise'); }
+    createBiquadFilter() { return makeNode('filter'); }
+    createOscillator() { return makeNode('osc'); }
+    createGain() { return makeNode('gain'); }
+  }
+
+  const manager = createPackAudioManager({
+    AudioCtor: createFakeAudioHarness().AudioCtor,
+    AudioContextCtor: FakeAudioContext,
+    storage: createMemoryStorage(),
+    nowFn: () => 500
+  });
+
+  assert.equal(await manager.play('packTear'), true);
+  assert.equal(await manager.play('beatTick', { step: 1 }), true);
+  assert.equal(await manager.play('cardSlam', { tier: 'A' }), true);
+  assert.ok(started.includes('noise'));
+  assert.ok(started.includes('osc'));
+
+  manager.stopAll();
+  assert.ok(stopped.length > 0);
+
+  manager.setMuted(true);
+  assert.equal(await manager.play('packTear'), false);
+});
+
 test('bundled .m4a files exist in public/assets/audio/pack-opener with exact byte sizes', () => {
   const baseDir = path.resolve(process.cwd(), 'public/assets/audio/pack-opener');
   const expected = {

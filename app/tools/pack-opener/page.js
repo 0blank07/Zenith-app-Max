@@ -34,6 +34,10 @@ const FAQ_ITEMS = [
     a: 'Base % shows the raw chance on an unguaranteed single pull. Estimated Long-Run % accounts for the per-event Pool B and Pool A pity counters using an exact Markov chain calculation, so it reflects your true average rate over many pulls.'
   },
   {
+    q: 'How are Extra Time Top 50 and Top 100 odds calculated?',
+    a: 'Extra Time draws 4 unique cards without replacement from the published Top 50 (240 vouchers, 1/day) or Top 100 (120 vouchers, 2/day) pool. Each percentage shown in the Odds table reflects that card’s single-draw weight share (weightPpm) derived directly from the active pool configuration. Daily limits reset at 00:00 UTC.'
+  },
+  {
     q: 'Does pity progress stay safe if a draft is paused?',
     a: 'Yes. Paused events keep your existing Pool B and Pool A pity counters untouched. Opening is temporarily disabled while admins review or update the draft, and progress resumes once it reopens.'
   },

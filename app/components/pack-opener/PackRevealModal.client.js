@@ -25,15 +25,23 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])'
 ].join(', ');
 
-const REVEAL_SPARKS = [
-  { id: 's1', x: '18%', y: '24%', delay: '0ms', scale: 1 },
-  { id: 's2', x: '82%', y: '22%', delay: '120ms', scale: 1.15 },
-  { id: 's3', x: '12%', y: '62%', delay: '220ms', scale: 0.9 },
-  { id: 's4', x: '88%', y: '58%', delay: '80ms', scale: 1.05 },
-  { id: 's5', x: '34%', y: '14%', delay: '260ms', scale: 0.85 },
-  { id: 's6', x: '68%', y: '16%', delay: '180ms', scale: 0.95 },
-  { id: 's7', x: '26%', y: '78%', delay: '140ms', scale: 1.1 },
-  { id: 's8', x: '76%', y: '76%', delay: '280ms', scale: 0.85 }
+const CONFETTI_PIECES = [
+  { id: 'c1', tx: '-140px', ty: '-130px', rot: '-260deg', color: '#FFE08A', delay: '0ms' },
+  { id: 'c2', tx: '132px', ty: '-145px', rot: '240deg', color: '#5EEAD4', delay: '30ms' },
+  { id: 'c3', tx: '-165px', ty: '-40px', rot: '-180deg', color: '#FFFFFF', delay: '50ms' },
+  { id: 'c4', tx: '168px', ty: '-36px', rot: '210deg', color: '#F5C451', delay: '40ms' },
+  { id: 'c5', tx: '-98px', ty: '-175px', rot: '-300deg', color: '#00C2A8', delay: '20ms' },
+  { id: 'c6', tx: '92px', ty: '-178px', rot: '290deg', color: '#FFE08A', delay: '10ms' },
+  { id: 'c7', tx: '-125px', ty: '68px', rot: '-140deg', color: '#5EEAD4', delay: '60ms' },
+  { id: 'c8', tx: '122px', ty: '74px', rot: '160deg', color: '#F5C451', delay: '70ms' },
+  { id: 'c9', tx: '-55px', ty: '-190px', rot: '-220deg', color: '#FFFFFF', delay: '35ms' },
+  { id: 'c10', tx: '48px', ty: '-192px', rot: '200deg', color: '#7DD3FC', delay: '25ms' },
+  { id: 'c11', tx: '-152px', ty: '22px', rot: '-280deg', color: '#FFE08A', delay: '55ms' },
+  { id: 'c12', tx: '154px', ty: '18px', rot: '250deg', color: '#FFFFFF', delay: '45ms' },
+  { id: 'c13', tx: '-74px', ty: '112px', rot: '-195deg', color: '#F5C451', delay: '80ms' },
+  { id: 'c14', tx: '76px', ty: '108px', rot: '175deg', color: '#00C2A8', delay: '75ms' },
+  { id: 'c15', tx: '-26px', ty: '-160px', rot: '-320deg', color: '#F5C451', delay: '15ms' },
+  { id: 'c16', tx: '28px', ty: '-162px', rot: '310deg', color: '#5EEAD4', delay: '35ms' }
 ];
 
 function getFocusableElements(container) {
@@ -88,54 +96,92 @@ function getPoolBadgeClass(pool) {
   return styles.poolBadgeC;
 }
 
-function SealedPackSvg({ count = 1, title = 'Draft Pack', idPrefix = 'pack' }) {
+const REVEAL_SPARKS = [
+  { id: 's1', x: '14%', y: '22%', delay: '0ms', scale: 1 },
+  { id: 's2', x: '86%', y: '20%', delay: '120ms', scale: 1.2 },
+  { id: 's3', x: '10%', y: '64%', delay: '220ms', scale: 0.9 },
+  { id: 's4', x: '90%', y: '60%', delay: '80ms', scale: 1.05 },
+  { id: 's5', x: '30%', y: '14%', delay: '260ms', scale: 0.85 },
+  { id: 's6', x: '70%', y: '15%', delay: '180ms', scale: 1.0 },
+  { id: 's7', x: '22%', y: '80%', delay: '140ms', scale: 1.15 },
+  { id: 's8', x: '78%', y: '78%', delay: '280ms', scale: 0.9 }
+];
+
+function SealedPackArtwork({ count = 1, title = 'Draft Pack', idPrefix = 'pack', ripping = false }) {
   const bodyId = `${idPrefix}-body`;
   const trimId = `${idPrefix}-trim`;
   const glowId = `${idPrefix}-glow`;
+  const topId = `${idPrefix}-top`;
+  const shortTitle = title.length > 18 ? `${title.slice(0, 17)}…` : title;
+
   return (
-    <svg
-      className={styles.revealPackSvg}
-      viewBox="0 0 220 300"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-    >
-      <defs>
-        <linearGradient id={bodyId} x1="20" y1="12" x2="200" y2="288" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#1B3238" />
-          <stop offset="0.5" stopColor="#0E1B20" />
-          <stop offset="1" stopColor="#18222B" />
-        </linearGradient>
-        <linearGradient id={trimId} x1="16" y1="0" x2="204" y2="300" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#00C2A8" />
-          <stop offset="0.5" stopColor="#F5C451" />
-          <stop offset="1" stopColor="#00C2A8" />
-        </linearGradient>
-        <radialGradient id={glowId} cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(110 132) rotate(90) scale(110 82)">
-          <stop stopColor="#00C2A8" stopOpacity="0.48" />
-          <stop offset="0.65" stopColor="#F5C451" stopOpacity="0.16" />
-          <stop offset="1" stopColor="#0E1B20" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      <path d="M18 28L34 10H186L202 28V272L186 290H34L18 272V28Z" fill={`url(#${bodyId})`} stroke={`url(#${trimId})`} strokeWidth="3" />
-      <path d="M22 44H198" stroke="rgba(255,255,255,0.16)" strokeWidth="1.5" strokeDasharray="5 5" />
-      <path d="M22 256H198" stroke="rgba(255,255,255,0.16)" strokeWidth="1.5" strokeDasharray="5 5" />
-      <ellipse cx="110" cy="132" rx="76" ry="96" fill={`url(#${glowId})`} />
-      <polygon points="110,64 156,112 110,160 64,112" stroke="#F5C451" strokeWidth="2.5" fill="rgba(245,196,81,0.08)" />
-      <polygon points="110,78 142,112 110,146 78,112" stroke="#5EEAD4" strokeWidth="1.5" fill="rgba(0,194,168,0.1)" />
-      <text x="110" y="121" textAnchor="middle" fill="#FFFFFF" fontSize="28" fontWeight="900" fontFamily="system-ui, sans-serif">
-        {count}×
-      </text>
-      <text x="110" y="196" textAnchor="middle" fill="#5EEAD4" fontSize="11" fontWeight="800" letterSpacing="2" fontFamily="system-ui, sans-serif">
-        ZENITHFCM
-      </text>
-      <text x="110" y="216" textAnchor="middle" fill="#E6EEF2" fontSize="12" fontWeight="700" fontFamily="system-ui, sans-serif">
-        {title.length > 20 ? `${title.slice(0, 19)}…` : title}
-      </text>
-      <text x="110" y="242" textAnchor="middle" fill="#F5C451" fontSize="10" fontWeight="800" letterSpacing="1.6" fontFamily="system-ui, sans-serif">
-        TAP TO OPEN
-      </text>
-    </svg>
+    <div className={`${styles.foilPackWrap} ${ripping ? styles.foilPackRipping : ''}`}>
+      {/* Tear-off top foil crimp strip */}
+      <div className={styles.foilPackTopStrip} aria-hidden="true">
+        <svg viewBox="0 0 240 54" fill="none" xmlns="http://www.w3.org/2000/svg" className={styles.foilPackTopSvg}>
+          <defs>
+            <linearGradient id={topId} x1="0" y1="0" x2="240" y2="54" gradientUnits="userSpaceOnUse">
+              <stop stopColor="#14323A" />
+              <stop offset="0.5" stopColor="#264D58" />
+              <stop offset="1" stopColor="#0E2229" />
+            </linearGradient>
+          </defs>
+          <path d="M12 18L24 4H216L228 18V54H12V18Z" fill={`url(#${topId})`} stroke="#5EEAD4" strokeWidth="2.5" strokeOpacity="0.85" />
+          <path d="M14 20H226" stroke="rgba(255,255,255,0.22)" strokeWidth="1.5" />
+          <path d="M22 48H218" stroke="#FFE08A" strokeWidth="1.5" strokeDasharray="6 6" strokeOpacity="0.9" />
+          <text x="120" y="34" textAnchor="middle" fill="#A7F3D0" fontSize="9.5" fontWeight="800" letterSpacing="2.4" fontFamily="system-ui, sans-serif">
+            ZENITHFCM · DRAFT PACK
+          </text>
+        </svg>
+      </div>
+
+      {/* Main foil pack pouch */}
+      <svg
+        className={styles.foilPackBodySvg}
+        viewBox="0 0 240 278"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id={bodyId} x1="16" y1="0" x2="224" y2="278" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#132D36" />
+            <stop offset="0.45" stopColor="#0B1820" />
+            <stop offset="0.78" stopColor="#16232D" />
+            <stop offset="1" stopColor="#0D1F26" />
+          </linearGradient>
+          <linearGradient id={trimId} x1="12" y1="0" x2="228" y2="278" gradientUnits="userSpaceOnUse">
+            <stop stopColor="#00C2A8" />
+            <stop offset="0.5" stopColor="#F5C451" />
+            <stop offset="1" stopColor="#00C2A8" />
+          </linearGradient>
+          <radialGradient id={glowId} cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(120 120) rotate(90) scale(116 88)">
+            <stop stopColor="#00E5C4" stopOpacity="0.5" />
+            <stop offset="0.55" stopColor="#F5C451" stopOpacity="0.16" />
+            <stop offset="1" stopColor="#0B1820" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+        <path d="M12 0H228V254L214 272H26L12 254V0Z" fill={`url(#${bodyId})`} stroke={`url(#${trimId})`} strokeWidth="2.5" />
+        <path d="M18 242H222" stroke="rgba(255,255,255,0.16)" strokeWidth="1.5" strokeDasharray="5 5" />
+        <ellipse cx="120" cy="118" rx="84" ry="96" fill={`url(#${glowId})`} />
+        <polygon points="120,40 176,104 120,168 64,104" stroke="#F5C451" strokeWidth="2.8" fill="rgba(245,196,81,0.09)" />
+        <polygon points="120,58 158,104 120,150 82,104" stroke="#5EEAD4" strokeWidth="1.8" fill="rgba(0,194,168,0.12)" />
+        <text x="120" y="116" textAnchor="middle" fill="#FFFFFF" fontSize="38" fontWeight="900" fontFamily="CruyffSans, system-ui, sans-serif">
+          {count}×
+        </text>
+        <text x="120" y="196" textAnchor="middle" fill="#5EEAD4" fontSize="11" fontWeight="800" letterSpacing="2.4" fontFamily="system-ui, sans-serif">
+          ZENITHFCM
+        </text>
+        <text x="120" y="218" textAnchor="middle" fill="#E6EEF2" fontSize="13.5" fontWeight="800" fontFamily="CruyffSans, system-ui, sans-serif">
+          {shortTitle}
+        </text>
+      </svg>
+
+      {/* Holographic foil sheen sweep */}
+      <span className={styles.foilPackSheen} aria-hidden="true" />
+      {/* Rip seam energy burst line */}
+      <span className={styles.foilPackTearFlash} aria-hidden="true" />
+    </div>
   );
 }
 
@@ -290,13 +336,34 @@ export default function PackRevealModal({
 
   // If user toggles Animations OFF mid-reveal, immediately stop motion & audio.
   useEffect(() => {
-    if (open && effectivePhase === 'revealing' && !animationsEnabled) {
+    if (open && (effectivePhase === 'revealing' || effectivePhase === 'opening') && !animationsEnabled) {
       clearRevealTimers();
       stopRevealAudio();
       setPhase('reduced');
       setBeat('settled');
     }
   }, [animationsEnabled, clearRevealTimers, effectivePhase, open, stopRevealAudio]);
+
+  // Brief foil-rip & burst choreography before launching the walkout sequence.
+  useEffect(() => {
+    if (!open || !hasPulls || effectivePhase !== 'opening' || !animationsEnabled) {
+      return undefined;
+    }
+
+    clearRevealTimers();
+    audioManagerRef.current?.unlock?.();
+    audioManagerRef.current?.play?.('packTear');
+    audioManagerRef.current?.play?.('whiteFlash');
+    const id = window.setTimeout(() => {
+      setBeat(revealTier === 'A' ? 'stage' : revealTier === 'B' ? 'anticipation' : 'card');
+      setPhase('revealing');
+    }, 680);
+    timersRef.current.push(id);
+
+    return () => {
+      clearRevealTimers();
+    };
+  }, [animationsEnabled, clearRevealTimers, computedRevealKey, effectivePhase, hasPulls, open, revealTier]);
 
   // Run the rarity-tiered walkout sequence ONCE for the single highest-OVR hero card.
   useEffect(() => {
@@ -314,22 +381,38 @@ export default function PackRevealModal({
       setBeat('stage');
       audioManagerRef.current?.unlock?.();
       audioManagerRef.current?.play?.('poolA');
-      queue(() => setBeat('nation'), 900);
-      queue(() => setBeat('position'), 1900);
-      queue(() => setBeat('club'), 2900);
-      queue(() => setBeat('card'), 4000);
-      queue(() => setBeat('settled'), 5200);
+      queue(() => {
+        setBeat('nation');
+        audioManagerRef.current?.play?.('beatTick', { step: 0 });
+      }, 900);
+      queue(() => {
+        setBeat('position');
+        audioManagerRef.current?.play?.('beatTick', { step: 1 });
+      }, 1950);
+      queue(() => {
+        setBeat('club');
+        audioManagerRef.current?.play?.('beatTick', { step: 2 });
+      }, 2950);
+      queue(() => {
+        setBeat('card');
+        audioManagerRef.current?.play?.('cardSlam', { tier: 'A' });
+      }, 3950);
+      queue(() => setBeat('settled'), 5050);
     } else if (revealTier === 'B') {
       setBeat('anticipation');
       audioManagerRef.current?.unlock?.();
       audioManagerRef.current?.play?.('normalReveal');
-      queue(() => setBeat('card'), 1200);
-      queue(() => setBeat('settled'), 2200);
+      queue(() => {
+        setBeat('card');
+        audioManagerRef.current?.play?.('cardSlam', { tier: 'B' });
+      }, 1150);
+      queue(() => setBeat('settled'), 2150);
     } else {
       setBeat('card');
       audioManagerRef.current?.unlock?.();
       audioManagerRef.current?.play?.('normalReveal');
-      queue(() => setBeat('settled'), 600);
+      audioManagerRef.current?.play?.('cardSlam', { tier: 'C' });
+      queue(() => setBeat('settled'), 850);
     }
 
     return () => {
@@ -363,13 +446,27 @@ export default function PackRevealModal({
       setBeat('settled');
       return;
     }
+    setBeat('idle');
+    setPhase('opening');
+  }, [animationsEnabled, audioManager, onMenuClick]);
+
+  const handleReplayWalkout = useCallback(() => {
+    clearRevealTimers();
+    stopRevealAudio();
+    if (typeof onMenuClick === 'function') onMenuClick();
+    audioManager?.unlock?.();
+    if (!animationsEnabled) {
+      setPhase('reduced');
+      setBeat('settled');
+      return;
+    }
     setBeat(revealTier === 'A' ? 'stage' : revealTier === 'B' ? 'anticipation' : 'card');
     setPhase('revealing');
-  }, [animationsEnabled, audioManager, onMenuClick, revealTier]);
+  }, [animationsEnabled, audioManager, clearRevealTimers, onMenuClick, revealTier, stopRevealAudio]);
 
   const handleToggleAnimationsClick = useCallback(() => {
     if (typeof onMenuClick === 'function') onMenuClick();
-    if (animationsEnabled && phase === 'revealing') {
+    if (animationsEnabled && (effectivePhase === 'revealing' || effectivePhase === 'opening')) {
       clearRevealTimers();
       stopRevealAudio();
       setPhase('reduced');
@@ -378,7 +475,7 @@ export default function PackRevealModal({
     if (typeof onToggleAnimations === 'function') {
       onToggleAnimations();
     }
-  }, [animationsEnabled, clearRevealTimers, onMenuClick, onToggleAnimations, phase, stopRevealAudio]);
+  }, [animationsEnabled, clearRevealTimers, effectivePhase, onMenuClick, onToggleAnimations, stopRevealAudio]);
 
   // Ref-counted body scroll lock, focus save/restore, and timer/audio cleanup.
   // Kept independent of `phase` and `suspended` so stacked modals preserve
@@ -478,19 +575,21 @@ export default function PackRevealModal({
       : styles.revealStageTierC;
 
   const isSummary = effectivePhase === 'summary';
+  const isSealedOrRipping = effectivePhase === 'sealed' || effectivePhase === 'opening';
   const showHeroSettled = effectivePhase === 'reduced' || (effectivePhase === 'revealing' && effectiveBeat === 'settled');
   const heroTriggerBadge = formatTriggerBadge(heroCard.triggerReason);
   const heroSourceLabel = heroCard.sourceLabel || formatCardSourceLabel({ acquiredVia: heroCard.acquiredVia });
   const headingText = isSummary
-    ? (mode === 'single' ? (title || 'Claimed reward') : 'Draft rewards')
-    : (title || 'Pack Opening');
-  const subHeadingText = isSummary
-    ? `${safePulls.length} card${safePulls.length === 1 ? '' : 's'} sorted highest OVR first · Original pull order preserved`
-    : (subtitle || `${safePulls.length}× Pack Opening`);
+    ? (mode === 'single' ? (title || 'Claimed') : 'Rewards')
+    : (title || 'Draft Pack');
+
+  const arenaThemeClass = !isSummary && !isSealedOrRipping
+    ? tierStageClass
+    : '';
 
   return (
     <div
-      className={styles.modalBackdrop}
+      className={`${styles.modalBackdrop} ${styles.revealFullscreenBackdrop}`}
       role="presentation"
       onPointerDown={(e) => {
         if (!suspended && e.target === e.currentTarget && isSummary) {
@@ -504,13 +603,22 @@ export default function PackRevealModal({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`${styles.modalDialog} ${styles.revealDialog} ${!isSummary && effectivePhase !== 'sealed' ? tierStageClass : ''}`}
+        className={`${styles.revealArena} ${arenaThemeClass}`}
       >
-        {/* Top toolbar: title + Mute / Animations / Skip / Close */}
+        {/* Full-bleed stadium floodlights & pitch horizon backdrop */}
+        <div className={styles.stadiumBackdropFx} aria-hidden="true">
+          <div className={styles.stadiumBeamLeft} />
+          <div className={styles.stadiumBeamRight} />
+          <div className={styles.stadiumPitchFloor} />
+        </div>
+
+        {/* Minimal floating top bar (always 100% visible, zero ad/nav occlusion) */}
         <header className={styles.revealHeader}>
           <div className={styles.revealTitleWrap}>
             <h2 id={titleId} className={styles.revealTitle}>{headingText}</h2>
-            <p className={styles.revealSubtitle}>{subHeadingText}</p>
+            <span className={styles.revealCountPill}>
+              {isSummary ? `${safePulls.length}` : `${safePulls.length}×`}
+            </span>
           </div>
           <div className={styles.revealToolbar}>
             <button
@@ -556,29 +664,45 @@ export default function PackRevealModal({
           </div>
         </header>
 
-        {/* Phase 1: Sealed pack tap-to-open */}
-        {effectivePhase === 'sealed' ? (
-          <div className={styles.revealStageBody}>
+        {/* Phase 1 & 1b: Sealed foil pack + rip-open burst */}
+        {isSealedOrRipping ? (
+          <div className={styles.revealArenaBody}>
             <button
               ref={primaryBtnRef}
               type="button"
               className={styles.revealPackBtn}
+              disabled={effectivePhase === 'opening'}
               onClick={handleStartReveal}
               aria-label={`Tap to open ${safePulls.length} pack${safePulls.length === 1 ? '' : 's'} from ${title}`}
             >
-              <SealedPackSvg count={safePulls.length} title={title} idPrefix={packSvgIdPrefix} />
-              <span className={styles.revealTapCta}>Tap to open</span>
+              <SealedPackArtwork
+                count={safePulls.length}
+                title={title}
+                idPrefix={packSvgIdPrefix}
+                ripping={effectivePhase === 'opening'}
+              />
             </button>
-            <p className={styles.revealHint}>
-              Highest-OVR card walks out once ({safePulls.length === 1 ? '1 card' : `${safePulls.length} cards inside`}).
-            </p>
+
+            <div className={styles.revealBottomDock}>
+              {effectivePhase === 'sealed' ? (
+                <button
+                  type="button"
+                  className={styles.fcPrimaryPill}
+                  onClick={handleStartReveal}
+                >
+                  Tap to Open
+                </button>
+              ) : (
+                <span className={styles.revealOpeningPulse}>Opening…</span>
+              )}
+            </div>
           </div>
         ) : null}
 
-        {/* Phase 2: Rarity-tiered reveal sequence (original CSS/SVG only) */}
+        {/* Phase 2: Rarity-tiered stadium walkout sequence */}
         {effectivePhase === 'revealing' ? (
           <div
-            className={`${styles.revealStageBody} ${styles.revealCinematicStage}`}
+            className={`${styles.revealArenaBody} ${styles.revealCinematicStage}`}
             data-tier={revealTier}
             data-beat={effectiveBeat}
             aria-live="polite"
@@ -603,17 +727,15 @@ export default function PackRevealModal({
               ) : null}
             </div>
 
-            {/* Pool A beat sequence: Stage -> Nation -> Position -> Club -> Hero Card Slam */}
             {revealTier === 'A' && effectiveBeat === 'stage' ? (
               <div className={styles.revealBeatCard}>
-                <span className={styles.revealTierPillA}>Walkout · Pool A</span>
-                <p className={styles.revealBeatTitle}>Stand by…</p>
+                <span className={styles.revealTierPillA}>Walkout</span>
+                <div className={styles.revealTunnelCrest} aria-hidden="true" />
               </div>
             ) : null}
 
             {revealTier === 'A' && effectiveBeat === 'nation' ? (
               <div className={styles.revealBeatCard}>
-                <span className={styles.revealTierPillA}>Nation</span>
                 {heroSnapshot.nationFlag ? (
                   <img
                     src={heroSnapshot.nationFlag}
@@ -623,25 +745,23 @@ export default function PackRevealModal({
                 ) : (
                   <CrestPlaceholder label={heroSnapshot.nation ? heroSnapshot.nation.slice(0, 3) : 'NAT'} />
                 )}
-                <p className={styles.revealBeatTitle}>{heroSnapshot.nation || 'Featured Nation'}</p>
+                <p className={styles.revealBeatTitle}>{heroSnapshot.nation || 'Nation'}</p>
               </div>
             ) : null}
 
             {revealTier === 'A' && effectiveBeat === 'position' ? (
               <div className={styles.revealBeatCard}>
-                <span className={styles.revealTierPillA}>Position</span>
                 <div className={styles.revealPositionBadge}>
                   {String(heroSnapshot.position || heroCard.position || 'FC').toUpperCase()}
                 </div>
                 <p className={styles.revealBeatTitle}>
-                  {Number(heroSnapshot.ovr) > 0 ? `${heroSnapshot.ovr} OVR` : 'Top Rating'}
+                  {Number(heroSnapshot.ovr) > 0 ? `${heroSnapshot.ovr} OVR` : ''}
                 </p>
               </div>
             ) : null}
 
             {revealTier === 'A' && effectiveBeat === 'club' ? (
               <div className={styles.revealBeatCard}>
-                <span className={styles.revealTierPillA}>Club</span>
                 {heroSnapshot.clubFlag ? (
                   <img
                     src={heroSnapshot.clubFlag}
@@ -651,129 +771,167 @@ export default function PackRevealModal({
                 ) : (
                   <CrestPlaceholder label={heroSnapshot.club ? heroSnapshot.club.slice(0, 3) : 'CLB'} />
                 )}
-                <p className={styles.revealBeatTitle}>{heroSnapshot.club || 'Featured Club'}</p>
+                <p className={styles.revealBeatTitle}>{heroSnapshot.club || 'Club'}</p>
               </div>
             ) : null}
 
             {revealTier === 'B' && effectiveBeat === 'anticipation' ? (
               <div className={styles.revealBeatCard}>
                 <div className={styles.revealFlareRing} aria-hidden="true" />
-                <span className={styles.revealTierPillB}>Enhanced Pull · {formatPoolDisplay(heroCard.pool)}</span>
-                <p className={styles.revealBeatTitle}>Revealing…</p>
+                <span className={styles.revealTierPillB}>{formatPoolDisplay(heroCard.pool)}</span>
               </div>
             ) : null}
 
             {(effectiveBeat === 'card' || effectiveBeat === 'settled') ? (
-              <div
-                className={`${styles.revealHeroShowcase} ${
-                  revealTier === 'A'
-                    ? styles.revealHeroSlamA
-                    : revealTier === 'B'
-                      ? styles.revealHeroFlareB
-                      : styles.revealHeroPopC
-                }`}
-              >
-                <div className={styles.revealHeroBadges}>
-                  <span className={`${styles.cardArtPoolTag} ${getPoolBadgeClass(heroCard.pool)}`}>
-                    {formatPoolDisplay(heroCard.pool)}
-                  </span>
-                  {heroCard.isDuplicate ? (
-                    <span className={styles.revealMetaTag}>Duplicate</span>
-                  ) : (
-                    <span className={styles.revealMetaTagNew}>New</span>
-                  )}
-                  {heroTriggerBadge ? (
-                    <span className={styles.revealMetaTagGold}>{heroTriggerBadge}</span>
+              <>
+                <div className={styles.revealCardCenter}>
+                  {(revealTier === 'A' || revealTier === 'B') ? (
+                    <div className={styles.revealConfettiLayer} aria-hidden="true">
+                      {CONFETTI_PIECES.map((piece) => (
+                        <span
+                          key={piece.id}
+                          className={styles.revealConfetti}
+                          style={{
+                            '--tx': piece.tx,
+                            '--ty': piece.ty,
+                            '--rot': piece.rot,
+                            '--delay': piece.delay,
+                            backgroundColor: piece.color
+                          }}
+                        />
+                      ))}
+                    </div>
                   ) : null}
-                </div>
 
-                <div className={styles.revealHeroArtWrap}>
-                  <PackCardArt snapshot={heroSnapshot} size="lg" showUntradable />
-                </div>
+                  <div
+                    className={`${styles.revealHeroShowcase} ${
+                      revealTier === 'A'
+                        ? styles.revealHeroSlamA
+                        : revealTier === 'B'
+                          ? styles.revealHeroFlareB
+                          : styles.revealHeroPopC
+                    }`}
+                  >
+                    <div className={styles.revealHeroBadges}>
+                      <span className={`${styles.cardArtPoolTag} ${getPoolBadgeClass(heroCard.pool)}`}>
+                        {formatPoolDisplay(heroCard.pool)}
+                      </span>
+                      {heroCard.isDuplicate ? (
+                        <span className={styles.revealMetaTag}>DUP</span>
+                      ) : (
+                        <span className={styles.revealMetaTagNew}>NEW</span>
+                      )}
+                      {heroTriggerBadge ? (
+                        <span className={styles.revealMetaTagGold}>{heroTriggerBadge}</span>
+                      ) : null}
+                    </div>
 
-                <h3 className={styles.revealHeroName}>{heroSnapshot.name}</h3>
-                <p className={styles.revealHeroMeta}>
-                  {heroSnapshot.ovr} OVR · {String(heroSnapshot.position || '').toUpperCase()}
-                  {heroCard.isTradable ? ' · Tradable' : ' · Untradable'}
-                  {heroSourceLabel ? ` · ${heroSourceLabel}` : ''}
-                </p>
+                    <div className={styles.revealHeroPlinthWrap}>
+                      <div className={styles.revealHeroArtWrap}>
+                        <PackCardArt snapshot={heroSnapshot} size="lg" showUntradable />
+                      </div>
+                      <span className={styles.revealHeroPlinth} aria-hidden="true" />
+                    </div>
 
-                {showHeroSettled && typeof renderCardActions === 'function' ? (
-                  <div className={styles.revealCardActions}>
-                    {renderCardActions(heroCard)}
+                    <h3 className={styles.revealHeroName}>{heroSnapshot.name}</h3>
+                    <p className={styles.revealHeroMeta}>
+                      {heroSnapshot.ovr} OVR · {String(heroSnapshot.position || '').toUpperCase()}
+                      {heroSourceLabel ? ` · ${heroSourceLabel}` : ''}
+                    </p>
+
+                    {showHeroSettled && typeof renderCardActions === 'function' ? (
+                      <div className={styles.revealCardActions}>
+                        {renderCardActions(heroCard)}
+                      </div>
+                    ) : null}
                   </div>
-                ) : null}
+                </div>
 
                 {showHeroSettled ? (
-                  <button
-                    ref={primaryBtnRef}
-                    type="button"
-                    className={`${styles.openBtn} ${styles.openBtnPrimary} ${styles.revealContinueBtn}`}
-                    onClick={handleSkipToSummary}
-                  >
-                    {safePulls.length > 1 ? 'Continue to rewards' : 'Continue'}
-                  </button>
+                  <div className={styles.revealBottomDock}>
+                    {(revealTier === 'A' || revealTier === 'B') && animationsEnabled ? (
+                      <button
+                        type="button"
+                        className={styles.revealReplayPill}
+                        onClick={handleReplayWalkout}
+                      >
+                        ▷ Watch again
+                      </button>
+                    ) : null}
+                    <button
+                      ref={primaryBtnRef}
+                      type="button"
+                      className={styles.fcPrimaryPill}
+                      onClick={handleSkipToSummary}
+                    >
+                      {safePulls.length > 1 ? 'Continue to rewards' : 'Continue'}
+                    </button>
+                  </div>
                 ) : null}
-              </div>
+              </>
             ) : null}
           </div>
         ) : null}
 
         {/* Phase 3: Animations OFF instant clean reveal */}
         {effectivePhase === 'reduced' ? (
-          <div className={styles.revealStageBody} aria-live="polite">
-            <p className={styles.revealReducedNote}>Animations are off.</p>
-            <div className={styles.revealHeroShowcase}>
-              <div className={styles.revealHeroBadges}>
-                <span className={`${styles.cardArtPoolTag} ${getPoolBadgeClass(heroCard.pool)}`}>
-                  {formatPoolDisplay(heroCard.pool)}
-                </span>
-                {heroCard.isDuplicate ? (
-                  <span className={styles.revealMetaTag}>Duplicate</span>
-                ) : (
-                  <span className={styles.revealMetaTagNew}>New</span>
-                )}
-                {heroTriggerBadge ? (
-                  <span className={styles.revealMetaTagGold}>{heroTriggerBadge}</span>
+          <div className={styles.revealArenaBody} aria-live="polite">
+            <div className={styles.revealCardCenter}>
+              <div className={styles.revealHeroShowcase}>
+                <div className={styles.revealHeroBadges}>
+                  <span className={`${styles.cardArtPoolTag} ${getPoolBadgeClass(heroCard.pool)}`}>
+                    {formatPoolDisplay(heroCard.pool)}
+                  </span>
+                  {heroCard.isDuplicate ? (
+                    <span className={styles.revealMetaTag}>DUP</span>
+                  ) : (
+                    <span className={styles.revealMetaTagNew}>NEW</span>
+                  )}
+                  {heroTriggerBadge ? (
+                    <span className={styles.revealMetaTagGold}>{heroTriggerBadge}</span>
+                  ) : null}
+                </div>
+
+                <div className={styles.revealHeroPlinthWrap}>
+                  <div className={styles.revealHeroArtWrap}>
+                    <PackCardArt snapshot={heroSnapshot} size="lg" showUntradable />
+                  </div>
+                  <span className={styles.revealHeroPlinth} aria-hidden="true" />
+                </div>
+
+                <h3 className={styles.revealHeroName}>{heroSnapshot.name}</h3>
+                <p className={styles.revealHeroMeta}>
+                  {heroSnapshot.ovr} OVR · {String(heroSnapshot.position || '').toUpperCase()}
+                  {heroSourceLabel ? ` · ${heroSourceLabel}` : ''}
+                </p>
+
+                {typeof renderCardActions === 'function' ? (
+                  <div className={styles.revealCardActions}>
+                    {renderCardActions(heroCard)}
+                  </div>
                 ) : null}
               </div>
+            </div>
 
-              <div className={styles.revealHeroArtWrap}>
-                <PackCardArt snapshot={heroSnapshot} size="lg" showUntradable />
-              </div>
-
-              <h3 className={styles.revealHeroName}>{heroSnapshot.name}</h3>
-              <p className={styles.revealHeroMeta}>
-                {heroSnapshot.ovr} OVR · {String(heroSnapshot.position || '').toUpperCase()}
-                {heroCard.isTradable ? ' · Tradable' : ' · Untradable'}
-                {heroSourceLabel ? ` · ${heroSourceLabel}` : ''}
-              </p>
-
-              {typeof renderCardActions === 'function' ? (
-                <div className={styles.revealCardActions}>
-                  {renderCardActions(heroCard)}
-                </div>
-              ) : null}
-
+            <div className={styles.revealBottomDock}>
               <button
                 ref={primaryBtnRef}
                 type="button"
-                className={`${styles.openBtn} ${styles.openBtnPrimary} ${styles.revealContinueBtn}`}
+                className={styles.fcPrimaryPill}
                 onClick={handleSkipToSummary}
               >
-                Continue
+                {safePulls.length > 1 ? 'Continue to rewards' : 'Continue'}
               </button>
             </div>
           </div>
         ) : null}
 
-        {/* Phase 4: Summary grid (sorted highest OVR down, original pull order + walkout badge preserved) */}
+        {/* Phase 4: Summary grid */}
         {isSummary ? (
           <div className={styles.revealSummaryBody}>
             <div className={styles.revealSummaryGrid}>
               {sortedSummaryPulls.map(({ pull, originalIndex, isWalkout, snapshot }) => {
                 const triggerBadge = formatTriggerBadge(pull.triggerReason);
-                const sourceLabel = pull.sourceLabel || formatCardSourceLabel({ acquiredVia: pull.acquiredVia });
                 return (
                   <article
                     key={pull.inventoryItemId || pull.id || `${pull.playerId}-${originalIndex}`}
@@ -783,7 +941,7 @@ export default function PackRevealModal({
                       <span className={styles.revealOrderTag}>#{originalIndex + 1}</span>
                       {isWalkout ? (
                         <span className={styles.revealWalkoutBadge}>
-                          {safePulls.length > 1 ? 'Walkout' : 'Claimed'}
+                          {safePulls.length > 1 ? 'Walkout' : 'Picked'}
                         </span>
                       ) : null}
                     </div>
@@ -800,24 +958,18 @@ export default function PackRevealModal({
                         {snapshot.name}
                       </h3>
                       <p className={styles.revealSummaryMeta}>
-                        <strong>{snapshot.ovr} OVR</strong> · {String(snapshot.position || '').toUpperCase()} · {formatPoolDisplay(pull.pool)}
+                        <strong>{snapshot.ovr}</strong> · {String(snapshot.position || '').toUpperCase()}
                       </p>
                       <div className={styles.revealSummaryBadges}>
                         {pull.isDuplicate ? (
-                          <span className={styles.revealMetaTag}>Duplicate</span>
+                          <span className={styles.revealMetaTag}>DUP</span>
                         ) : (
-                          <span className={styles.revealMetaTagNew}>New</span>
+                          <span className={styles.revealMetaTagNew}>NEW</span>
                         )}
-                        <span className={styles.revealMetaTag}>
-                          {pull.isTradable ? 'Tradable' : 'Untradable'}
-                        </span>
                         {triggerBadge ? (
                           <span className={styles.revealMetaTagGold}>{triggerBadge}</span>
                         ) : null}
                       </div>
-                      {sourceLabel ? (
-                        <span className={styles.revealSourceText}>{sourceLabel}</span>
-                      ) : null}
                     </div>
 
                     {typeof renderCardActions === 'function' ? (
@@ -834,7 +986,7 @@ export default function PackRevealModal({
               <button
                 ref={primaryBtnRef}
                 type="button"
-                className={`${styles.openBtn} ${styles.openBtnPrimary} ${styles.revealDoneBtn}`}
+                className={styles.fcPrimaryPill}
                 onClick={handleCloseModal}
               >
                 Done

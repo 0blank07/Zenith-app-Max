@@ -771,7 +771,7 @@ export default function ExchangePanel({
         <div>
           <h2 className={styles.etTitle}>Player Exchanges</h2>
           <p className={styles.etSubtitle}>
-            Trade duplicate or unused fodder into any active event reward. <strong>0 vouchers · Pity counters unchanged.</strong>
+            0 vouchers · Pity unchanged
           </p>
         </div>
 
