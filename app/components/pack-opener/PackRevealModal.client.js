@@ -91,6 +91,14 @@ function resolveRevealTier(card, explicitTier) {
   return 'C';
 }
 
+function formatWalkoutEntityLabel(value, fallback) {
+  const text = String(value || '').trim();
+  if (!text || /^unknown(?:\b|$)/i.test(text) || /^(?:teamname|leaguename|nationname)_?\d*$/i.test(text) || /^\d+$/.test(text)) {
+    return fallback;
+  }
+  return text;
+}
+
 function normalizeDisplaySnapshot(pull) {
   const base = pull?.cardSnapshot && typeof pull.cardSnapshot === 'object'
     ? pull.cardSnapshot
@@ -1045,16 +1053,16 @@ export default function PackRevealModal({
                 {heroSnapshot.nationFlag ? (
                   <img
                     src={heroSnapshot.nationFlag}
-                    alt={heroSnapshot.nation || 'Nation'}
+                    alt={formatWalkoutEntityLabel(heroSnapshot.nation, 'Nation')}
                     className={styles.revealEmblemImg}
                   />
                 ) : (
                   <CrestPlaceholder
-                    label={heroSnapshot.nation ? heroSnapshot.nation.slice(0, 3) : 'NAT'}
+                    label={formatWalkoutEntityLabel(heroSnapshot.nation, 'NAT').slice(0, 3)}
                     tier={revealTier}
                   />
                 )}
-                <p className={styles.revealBeatTitle}>{heroSnapshot.nation || 'Nation'}</p>
+                <p className={styles.revealBeatTitle}>{formatWalkoutEntityLabel(heroSnapshot.nation, 'Nation')}</p>
               </div>
             ) : null}
 
@@ -1074,16 +1082,16 @@ export default function PackRevealModal({
                 {heroSnapshot.clubFlag ? (
                   <img
                     src={heroSnapshot.clubFlag}
-                    alt={heroSnapshot.club || 'Club'}
+                    alt={formatWalkoutEntityLabel(heroSnapshot.club, 'Club')}
                     className={styles.revealEmblemImg}
                   />
                 ) : (
                   <CrestPlaceholder
-                    label={heroSnapshot.club ? heroSnapshot.club.slice(0, 3) : 'CLB'}
+                    label={formatWalkoutEntityLabel(heroSnapshot.club, 'CLB').slice(0, 3)}
                     tier={revealTier}
                   />
                 )}
-                <p className={styles.revealBeatTitle}>{heroSnapshot.club || 'Club'}</p>
+                <p className={styles.revealBeatTitle}>{formatWalkoutEntityLabel(heroSnapshot.club, 'Club')}</p>
               </div>
             ) : null}
 

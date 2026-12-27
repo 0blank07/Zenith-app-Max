@@ -2,6 +2,7 @@ import { buildCardIdentityKey } from '../../pack-opener/constants.mjs';
 import { getBlogPool } from '../blog/db.mjs';
 import { getPlayerSlugResolverPool } from '../player-seo-contract.mjs';
 import { buildCardSnapshot } from './card-snapshot.mjs';
+import { enrichCardSnapshots, shouldResolveEntityNames } from './entity-names.mjs';
 
 const DRAFT_SEQUENCE = Object.freeze(['A', 'B', 'C', 'D']);
 
@@ -207,10 +208,13 @@ export async function loadSourceEventPlayers(
   }
 
   const ordered = Array.from(dedupedMap.values()).sort(comparePlayersDeterministic);
+  const resolvedOrdered = shouldResolveEntityNames(options)
+    ? await enrichCardSnapshots(ordered, options)
+    : ordered;
   const players = [];
   const excludedEarlierCards = [];
 
-  for (const entry of ordered) {
+  for (const entry of resolvedOrdered) {
     const earlierDrafts = earlierDraftMap[entry.playerId];
     if (earlierDrafts && earlierDrafts.length > 0) {
       excludedEarlierCards.push({
@@ -276,9 +280,12 @@ export async function loadTopRankedPlayers({ limit = 50 } = {}, options = {}) {
     }
   }
 
-  return Array.from(dedupedMap.values())
+  const topList = Array.from(dedupedMap.values())
     .sort(comparePlayersDeterministic)
     .slice(0, safeLimit);
+  return shouldResolveEntityNames(options)
+    ? enrichCardSnapshots(topList, options)
+    : topList;
 }
 
 /**
@@ -323,5 +330,14 @@ export async function loadPlayersByIds(playerIds, options = {}) {
     }
   }
 
-  return map;
+  if (!shouldResolveEntityNames(options) || map.size === 0) {
+    return map;
+  }
+  const keys = Array.from(map.keys());
+  const enriched = await enrichCardSnapshots(keys.map((k) => map.get(k)), options);
+  const resolvedMap = new Map();
+  for (let i = 0; i < keys.length; i += 1) {
+    resolvedMap.set(keys[i], enriched[i]);
+  }
+  return resolvedMap;
 }

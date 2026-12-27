@@ -38,6 +38,10 @@ import {
   saveIdempotencyKey
 } from './idempotency.mjs';
 import { buildCardSnapshot } from './card-snapshot.mjs';
+import {
+  enrichRecordsWithCardSnapshot,
+  shouldResolveEntityNames
+} from './entity-names.mjs';
 import { loadTopRankedPlayers, loadPlayersByIds } from './source-events.mjs';
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -1171,6 +1175,10 @@ export async function getPublicPackEventBySlug(slug, options = {}) {
     }
   }
 
+  if (players.length > 0 && shouldResolveEntityNames(options)) {
+    players = await enrichRecordsWithCardSnapshot(players, { maxWaitMs: 3000, ...options });
+  }
+
   return {
     event: formatEventSummaryRow(event),
     revision: revision ? formatRevisionRow(revision) : null,
@@ -1229,6 +1237,14 @@ export async function getActiveExtraTimePools(options = {}) {
     });
   }
 
+  if (shouldResolveEntityNames(options)) {
+    for (const pool of pools) {
+      if (Array.isArray(pool.players) && pool.players.length > 0) {
+        pool.players = await enrichRecordsWithCardSnapshot(pool.players, { maxWaitMs: 3000, ...options });
+      }
+    }
+  }
+
   return {
     pools,
     serverNowUtc: nowDate.toISOString(),
@@ -1245,7 +1261,7 @@ export async function getUserPackOpenerState(userId, now = new Date(), options =
   const nowDate = normalizeNowDate(now);
   const runTx = resolveWithTransaction(options);
 
-  return runTx(async (client) => {
+  const state = await runTx(async (client) => {
     const wallet = await lockAndRefreshWallet(client, safeUserId, nowDate);
     const pityRes = await client.query(
       `SELECT * FROM pack_user_pity WHERE user_id = $1`,
@@ -1290,6 +1306,20 @@ export async function getUserPackOpenerState(userId, now = new Date(), options =
       nextGrantAtUtc: getNextUtcResetIso(nowDate)
     };
   });
+
+  if (shouldResolveEntityNames(options)) {
+    const readOpts = { maxWaitMs: 3000, ...options };
+    state.inventory = await enrichRecordsWithCardSnapshot(state.inventory, readOpts);
+    if (Array.isArray(state.pendingPicks) && state.pendingPicks.length > 0) {
+      for (const pick of state.pendingPicks) {
+        if (Array.isArray(pick.choices) && pick.choices.length > 0) {
+          pick.choices = await enrichRecordsWithCardSnapshot(pick.choices, readOpts);
+        }
+      }
+    }
+  }
+
+  return state;
 }
 
 export async function getUserPackPullHistory(userId, { limit = 50, cursor = null } = {}, options = {}) {
@@ -1331,26 +1361,30 @@ export async function getUserPackPullHistory(userId, { limit = 50, cursor = null
   const pageRows = hasMore ? rows.slice(0, safeLimit) : rows;
   const nextCursor = hasMore ? encodeHistoryCursor(pageRows[pageRows.length - 1]) : null;
 
+  const items = pageRows.map((row) => ({
+    id: row.id,
+    eventId: row.event_id || null,
+    eventRevisionId: row.event_revision_id || null,
+    poolRevisionId: row.pool_revision_id || null,
+    batchId: row.batch_id || null,
+    slotIndex: Number(row.slot_index),
+    playerId: row.player_id,
+    pool: row.pool,
+    ovr: Number(row.ovr),
+    isTradable: Boolean(row.is_tradable),
+    triggerReason: row.trigger_reason,
+    isDuplicate: Boolean(row.is_duplicate),
+    baseOddsPpm: row.base_odds_ppm === null || row.base_odds_ppm === undefined ? null : Number(row.base_odds_ppm),
+    effectiveOddsPpm: row.effective_odds_ppm === null || row.effective_odds_ppm === undefined ? null : Number(row.effective_odds_ppm),
+    acquiredVia: row.acquired_via,
+    cardSnapshot: row.card_snapshot_json,
+    createdAt: toIsoString(row.created_at)
+  }));
+
   return {
-    items: pageRows.map((row) => ({
-      id: row.id,
-      eventId: row.event_id || null,
-      eventRevisionId: row.event_revision_id || null,
-      poolRevisionId: row.pool_revision_id || null,
-      batchId: row.batch_id || null,
-      slotIndex: Number(row.slot_index),
-      playerId: row.player_id,
-      pool: row.pool,
-      ovr: Number(row.ovr),
-      isTradable: Boolean(row.is_tradable),
-      triggerReason: row.trigger_reason,
-      isDuplicate: Boolean(row.is_duplicate),
-      baseOddsPpm: row.base_odds_ppm === null || row.base_odds_ppm === undefined ? null : Number(row.base_odds_ppm),
-      effectiveOddsPpm: row.effective_odds_ppm === null || row.effective_odds_ppm === undefined ? null : Number(row.effective_odds_ppm),
-      acquiredVia: row.acquired_via,
-      cardSnapshot: row.card_snapshot_json,
-      createdAt: toIsoString(row.created_at)
-    })),
+    items: shouldResolveEntityNames(options)
+      ? await enrichRecordsWithCardSnapshot(items, { maxWaitMs: 3000, ...options })
+      : items,
     nextCursor
   };
 }
@@ -1374,7 +1408,7 @@ export async function openDraftPacks(
   const requestHash = computeRequestHash({ action: 'open_draft_packs', eventId: safeEventId, count });
   const runTx = resolveWithTransaction(options);
 
-  return runTx(async (client) => {
+  const result = await runTx(async (client) => {
     const wallet = await lockAndRefreshWallet(client, safeUserId, nowDate);
     const idem = await checkIdempotencyKey(client, { userId: safeUserId, key: safeKey, requestHash });
     if (idem.conflict) {
@@ -1722,6 +1756,15 @@ export async function openDraftPacks(
 
     return responseJson;
   });
+
+  if (result && shouldResolveEntityNames(options)) {
+    const pulls = Array.isArray(result.pulls) ? await enrichRecordsWithCardSnapshot(result.pulls, options) : result.pulls;
+    const inventoryItems = Array.isArray(result.inventoryItems)
+      ? await enrichRecordsWithCardSnapshot(result.inventoryItems, options)
+      : result.inventoryItems;
+    return { ...result, pulls, inventoryItems };
+  }
+  return result;
 }
 
 export async function openExtraTimePick(
@@ -1739,7 +1782,7 @@ export async function openExtraTimePick(
   const requestHash = computeRequestHash({ action: 'open_extra_time_pick', poolType: safePoolType });
   const runTx = resolveWithTransaction(options);
 
-  return runTx(async (client) => {
+  const result = await runTx(async (client) => {
     const wallet = await lockAndRefreshWallet(client, safeUserId, nowDate);
     const idem = await checkIdempotencyKey(client, { userId: safeUserId, key: safeKey, requestHash });
     if (idem.conflict) {
@@ -1898,6 +1941,12 @@ export async function openExtraTimePick(
 
     return responseJson;
   });
+
+  if (result?.pendingPick?.choices && shouldResolveEntityNames(options)) {
+    const choices = await enrichRecordsWithCardSnapshot(result.pendingPick.choices, options);
+    return { ...result, pendingPick: { ...result.pendingPick, choices } };
+  }
+  return result;
 }
 
 export async function claimExtraTimePick(
@@ -1917,7 +1966,7 @@ export async function claimExtraTimePick(
   const runTx = resolveWithTransaction(options);
 
   // Claiming an already-paid pending pick intentionally bypasses Draft pause checks.
-  return runTx(async (client) => {
+  const result = await runTx(async (client) => {
     const wallet = await lockAndRefreshWallet(client, safeUserId, nowDate);
     const idem = await checkIdempotencyKey(client, { userId: safeUserId, key: safeKey, requestHash });
     if (idem.conflict) {
@@ -2092,6 +2141,12 @@ export async function claimExtraTimePick(
 
     return responseJson;
   });
+
+  if (result?.inventoryItem && shouldResolveEntityNames(options)) {
+    const [inventoryItem] = await enrichRecordsWithCardSnapshot([result.inventoryItem], options);
+    return { ...result, inventoryItem };
+  }
+  return result;
 }
 
 export async function executeExchange(
@@ -2116,7 +2171,7 @@ export async function executeExchange(
   });
   const runTx = resolveWithTransaction(options);
 
-  return runTx(async (client) => {
+  const result = await runTx(async (client) => {
     const wallet = await lockAndRefreshWallet(client, safeUserId, nowDate);
     const idem = await checkIdempotencyKey(client, { userId: safeUserId, key: safeKey, requestHash });
     if (idem.conflict) {
@@ -2340,6 +2395,12 @@ export async function executeExchange(
 
     return responseJson;
   });
+
+  if (result?.rewardItem && shouldResolveEntityNames(options)) {
+    const [rewardItem] = await enrichRecordsWithCardSnapshot([result.rewardItem], options);
+    return { ...result, rewardItem };
+  }
+  return result;
 }
 
 export async function softDeleteInventoryItems({ userId, itemIds, now } = {}, options = {}) {
