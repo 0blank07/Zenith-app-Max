@@ -1139,8 +1139,13 @@ export default function PackRevealModal({
                       {heroSourceLabel ? ` · ${heroSourceLabel}` : ''}
                     </p>
 
-                    {showHeroSettled && typeof renderCardActions === 'function' ? (
-                      <div className={styles.revealCardActions}>
+                    {typeof renderCardActions === 'function' ? (
+                      <div
+                        className={`${styles.revealCardActions} ${styles.revealCardActionsDeferred} ${
+                          showHeroSettled ? styles.revealCardActionsVisible : ''
+                        }`}
+                        aria-hidden={!showHeroSettled}
+                      >
                         {renderCardActions(heroCard)}
                       </div>
                     ) : null}
@@ -1148,7 +1153,7 @@ export default function PackRevealModal({
                 </div>
 
                 {showHeroSettled ? (
-                  <div className={styles.revealBottomDock}>
+                  <div className={`${styles.revealBottomDock} ${styles.revealBottomDockAnimated}`}>
                     {(revealTier === 'A' || revealTier === 'B') && animationsEnabled ? (
                       <button
                         type="button"
