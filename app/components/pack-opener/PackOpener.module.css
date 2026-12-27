@@ -627,25 +627,28 @@
   min-height: 36px;
   padding: 6px 12px;
   border-radius: 9px;
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  background: #1A2026;
+  border: 0;
+  background: rgba(255, 255, 255, 0.05);
   color: #DCE6ED;
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
-  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+  transition: background-color 140ms ease, color 140ms ease;
 }
 
 .eventPillBtn:hover {
-  border-color: rgba(0, 194, 168, 0.4);
-  background: #1F272F;
+  background: rgba(255, 255, 255, 0.1);
   color: #FFFFFF;
 }
 
+.eventPillBtn:focus-visible {
+  outline: 2px solid #00C2A8;
+  outline-offset: 2px;
+}
+
 .eventPillSelected {
-  border-color: #00C2A8;
-  background: rgba(0, 194, 168, 0.14);
+  background: rgba(0, 194, 168, 0.16);
   color: #FFFFFF;
 }
 

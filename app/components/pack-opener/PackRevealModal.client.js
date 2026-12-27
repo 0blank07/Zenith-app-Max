@@ -328,6 +328,7 @@ export default function PackRevealModal({
   const [stateRevealKey, setStateRevealKey] = useState(() => (open && hasPulls ? computedRevealKey : ''));
   const [phase, setPhase] = useState(() => (open && hasPulls ? defaultPhaseForMode : 'sealed'));
   const [beat, setBeat] = useState(() => (open && hasPulls ? defaultBeatForMode : 'idle'));
+  const [replayTick, setReplayTick] = useState(0);
   const [videoStage, setVideoStage] = useState(() => (
     open && hasPulls && mode === 'single' && animationsEnabled && isWalkoutTier
       ? 'reveal'
@@ -422,6 +423,7 @@ export default function PackRevealModal({
       setStateRevealKey('');
       setPhase('sealed');
       setBeat('idle');
+      setReplayTick(0);
       return undefined;
     }
     if (playedRevealKeyRef.current !== computedRevealKey) {
@@ -431,6 +433,7 @@ export default function PackRevealModal({
     beatRef.current = mode === 'single'
       ? (animationsEnabled ? (isWalkoutTier ? 'stage' : 'card') : 'settled')
       : 'idle';
+    setReplayTick(0);
     setVideoFailed(false);
     setStateRevealKey(computedRevealKey);
     if (mode === 'single') {
@@ -630,7 +633,7 @@ export default function PackRevealModal({
     return () => {
       clearRevealTimers();
     };
-  }, [animationsEnabled, clearRevealTimers, computedRevealKey, effectivePhase, hasPulls, isWalkoutTier, open, playCardSlamAudioForTier, playRevealAudioForTier, revealTier]);
+  }, [animationsEnabled, clearRevealTimers, computedRevealKey, effectivePhase, hasPulls, isWalkoutTier, open, playCardSlamAudioForTier, playRevealAudioForTier, replayTick, revealTier]);
 
   const handleSkipToSummary = useCallback(() => {
     clearRevealTimers();
@@ -709,6 +712,8 @@ export default function PackRevealModal({
     beatRef.current = startBeat;
     setBeat(startBeat);
     setPhase('revealing');
+    // Increment replayTick so the rAF master-clock effect restarts even when already in 'revealing'.
+    setReplayTick((prev) => prev + 1);
   }, [animationsEnabled, audioManager, clearRevealTimers, computedRevealKey, isWalkoutTier, pauseAndResetVideos, playRevealAudioForTier, playRevealVideoFromStart, revealTier, stopRevealAudio, videoFailed]);
 
   const handleToggleAnimationsClick = useCallback(() => {
