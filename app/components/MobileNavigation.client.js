@@ -43,7 +43,6 @@ const MOBILE_TOOL_ITEMS = [
   {
     key: 'packopener',
     label: 'Pack Opener',
-    badge: 'In Dev',
     href: '/tools/pack-opener',
     icon: (
       <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

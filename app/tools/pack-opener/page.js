@@ -155,12 +155,6 @@ export default async function PackOpenerPage() {
       />
 
       <main className={styles.pageMain}>
-        <aside className="zenith-dev-notice" role="status" aria-label="Feature status">
-          <span className="zenith-dev-notice-pill">Under Development</span>
-          <span>
-            Pack Opener is currently under active development. Features and odds may change while we finish building it.
-          </span>
-        </aside>
         <PackOpenerApp
           initialEventsByView={initialEventsByView}
           initialSelectedDetail={initialSelectedDetail}
