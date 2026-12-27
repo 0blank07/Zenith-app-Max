@@ -137,17 +137,21 @@ function makeFixtureEvent() {
   return { event, revision, players };
 }
 
-test('PACK_AUDIO_PATHS exposes all 4 required sound keys', () => {
+test('PACK_AUDIO_PATHS exposes all 6 required sound keys', () => {
   assert.deepEqual(Object.keys(PACK_AUDIO_PATHS).sort(), [
     'menuClick',
     'normalReveal',
     'poolA',
+    'walkoutApplause',
+    'walkoutStart',
     'whiteFlash'
   ]);
   assert.equal(PACK_AUDIO_PATHS.whiteFlash, '/assets/audio/pack-opener/pack-white-flash.m4a');
   assert.equal(PACK_AUDIO_PATHS.poolA, '/assets/audio/pack-opener/cardpool-book-rare.m4a');
   assert.equal(PACK_AUDIO_PATHS.normalReveal, '/assets/audio/pack-opener/normal-card-reveal.m4a');
   assert.equal(PACK_AUDIO_PATHS.menuClick, '/assets/audio/pack-opener/menu-click.m4a');
+  assert.equal(PACK_AUDIO_PATHS.walkoutStart, '/assets/audio/pack-opener/winter-wonders-start.m4a');
+  assert.equal(PACK_AUDIO_PATHS.walkoutApplause, '/assets/audio/pack-opener/winter-wonders-applause.m4a');
 });
 
 test('menuClick called twice within 30ms invokes play() once; called 70ms apart invokes twice with default volume 0.4', async () => {
@@ -254,7 +258,9 @@ test('bundled .m4a files exist in public/assets/audio/pack-opener with exact byt
     'pack-white-flash.m4a': 179554,
     'cardpool-book-rare.m4a': 48742,
     'normal-card-reveal.m4a': 57684,
-    'menu-click.m4a': 15789
+    'menu-click.m4a': 15789,
+    'winter-wonders-start.m4a': 554329,
+    'winter-wonders-applause.m4a': 61278
   };
   for (const [name, size] of Object.entries(expected)) {
     const stat = fs.statSync(path.join(baseDir, name));

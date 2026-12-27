@@ -2,7 +2,9 @@ export const PACK_AUDIO_PATHS = Object.freeze({
   whiteFlash: '/assets/audio/pack-opener/pack-white-flash.m4a',
   poolA: '/assets/audio/pack-opener/cardpool-book-rare.m4a',
   normalReveal: '/assets/audio/pack-opener/normal-card-reveal.m4a',
-  menuClick: '/assets/audio/pack-opener/menu-click.m4a'
+  menuClick: '/assets/audio/pack-opener/menu-click.m4a',
+  walkoutStart: '/assets/audio/pack-opener/winter-wonders-start.m4a',
+  walkoutApplause: '/assets/audio/pack-opener/winter-wonders-applause.m4a'
 });
 
 export const MUTE_STORAGE_KEY = 'zenith_pack_opener_muted';
