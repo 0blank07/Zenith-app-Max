@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import {
+  DEFAULT_WHITE_FLASH_GAIN,
   PACK_AUDIO_PATHS,
   createPackAudioManager
 } from '../app/components/pack-opener/audio-core.mjs';
@@ -250,6 +251,58 @@ test('setMuted(true) blocks all future play() calls and persists in storage', as
   assert.equal(managerB.isMuted(), false);
   await managerB.play('normalReveal');
   assert.equal(harnessB.instances[0].playCalls, 1);
+});
+
+test('whiteFlash boosts gain via Web Audio GainNode + limiter when AudioContext is available', async () => {
+  const { AudioCtor } = createFakeAudioHarness();
+  let createdGainNode = null;
+  let resumeCalls = 0;
+
+  class FakeAudioContext {
+    constructor() {
+      this.state = 'suspended';
+      this.destination = { kind: 'dest' };
+    }
+
+    resume() {
+      resumeCalls += 1;
+      this.state = 'running';
+      return Promise.resolve();
+    }
+
+    createDynamicsCompressor() {
+      return {
+        threshold: { value: 0 },
+        knee: { value: 0 },
+        ratio: { value: 0 },
+        attack: { value: 0 },
+        release: { value: 0 },
+        connect() {}
+      };
+    }
+
+    createMediaElementSource() {
+      return { connect() {} };
+    }
+
+    createGain() {
+      createdGainNode = { gain: { value: 1 }, connect() {} };
+      return createdGainNode;
+    }
+  }
+
+  const manager = createPackAudioManager({
+    AudioCtor,
+    AudioContextCtor: FakeAudioContext,
+    storage: createMemoryStorage(),
+    nowFn: () => 100
+  });
+
+  const ok = await manager.play('whiteFlash');
+  assert.equal(ok, true);
+  assert.equal(resumeCalls, 1);
+  assert.equal(createdGainNode.gain.value, DEFAULT_WHITE_FLASH_GAIN);
+  assert.ok(DEFAULT_WHITE_FLASH_GAIN > 1);
 });
 
 test('bundled .m4a files exist in public/assets/audio/pack-opener with exact byte sizes', () => {

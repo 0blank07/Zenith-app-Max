@@ -49,21 +49,21 @@ const CONFETTI_PIECES_BLUE = CONFETTI_PIECES_GOLD.map((piece, idx) => ({
   color: ['#BAE6FD', '#38BDF8', '#FFFFFF', '#7DD3FC', '#5EEAD4', '#4DA8FF'][idx % 6]
 }));
 
-// Synced to real cleared .m4a durations: cardpool-book-rare (2.55s) and normal-card-reveal (2.73s).
+// Paced to flow across the full 7.04s reveal video before handing off to the looping stadium stage.
 const FOIL_RIP_MS = 420;
 const WALKOUT_TIMINGS_WITH_RIP = {
-  nation: 480,
-  position: 1180,
-  club: 1880,
-  card: 2580,
-  settled: 3580
+  nation: 1100,
+  position: 2800,
+  club: 4500,
+  card: 6200,
+  settled: 7400
 };
 const WALKOUT_TIMINGS_DIRECT = {
-  nation: 550,
-  position: 1250,
-  club: 1950,
-  card: 2650,
-  settled: 3650
+  nation: 1200,
+  position: 2900,
+  club: 4600,
+  card: 6300,
+  settled: 7500
 };
 
 // User-supplied local tunnel videos (video-only, no audio track; paired with .m4a cues).
@@ -519,7 +519,7 @@ export default function PackRevealModal({
     manager.stopAll?.();
     manager.unlock?.();
     if (withWalkout && (tier === 'A' || tier === 'B')) {
-      manager.play?.('walkoutStart', { volume: 0.65 });
+      manager.play?.('walkoutStart', { volume: 0.6 });
       return;
     }
     if (tier === 'A') {
@@ -533,11 +533,11 @@ export default function PackRevealModal({
     const manager = audioManagerRef.current;
     if (!manager) return;
     manager.unlock?.();
-    manager.play?.('walkoutApplause', { volume: 0.85 });
+    manager.play?.('walkoutApplause', { volume: 0.9 });
     if (tier === 'A') {
-      manager.play?.('poolA', { volume: 0.8 });
+      manager.play?.('poolA', { volume: 0.85 });
     } else {
-      manager.play?.('normalReveal', { volume: 0.75 });
+      manager.play?.('normalReveal', { volume: 0.8 });
     }
   }, []);
 

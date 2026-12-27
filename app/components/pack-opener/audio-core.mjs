@@ -10,6 +10,7 @@ export const PACK_AUDIO_PATHS = Object.freeze({
 export const MUTE_STORAGE_KEY = 'zenith_pack_opener_muted';
 export const MENU_CLICK_THROTTLE_MS = 60;
 export const DEFAULT_MENU_CLICK_VOLUME = 0.4;
+export const DEFAULT_WHITE_FLASH_GAIN = 1.8;
 
 function getDefaultStorage() {
   try {
@@ -21,6 +22,12 @@ function getDefaultStorage() {
 
 function getDefaultAudioCtor() {
   return typeof globalThis.Audio === 'function' ? globalThis.Audio : null;
+}
+
+function getDefaultAudioContextCtor() {
+  if (typeof globalThis.AudioContext === 'function') return globalThis.AudioContext;
+  if (typeof globalThis.webkitAudioContext === 'function') return globalThis.webkitAudioContext;
+  return null;
 }
 
 function readPersistedMute(storage) {
@@ -53,14 +60,84 @@ function clampVolume(rawVolume, fallback) {
   return Math.min(1, Math.max(0, rawVolume));
 }
 
-export function createPackAudioManager({ AudioCtor, storage, nowFn = () => Date.now() } = {}) {
+function clampGain(rawGain, fallback) {
+  if (typeof rawGain !== 'number' || !Number.isFinite(rawGain)) {
+    return fallback;
+  }
+  return Math.min(3, Math.max(0, rawGain));
+}
+
+export function createPackAudioManager({
+  AudioCtor,
+  AudioContextCtor,
+  storage,
+  nowFn = () => Date.now()
+} = {}) {
   const resolvedAudioCtor = AudioCtor === undefined ? getDefaultAudioCtor() : AudioCtor;
+  const resolvedAudioCtxCtor = AudioContextCtor === undefined
+    ? getDefaultAudioContextCtor()
+    : AudioContextCtor;
   const resolvedStorage = storage === undefined ? getDefaultStorage() : storage;
   const instances = new Map();
+  const gainNodes = new Map();
 
+  let audioCtx = null;
+  let limiterNode = null;
   let muted = readPersistedMute(resolvedStorage);
   let lastMenuClickAt = null;
   let unlocked = false;
+
+  function ensureAudioContext() {
+    if (audioCtx) return audioCtx;
+    if (typeof resolvedAudioCtxCtor !== 'function') return null;
+    try {
+      audioCtx = new resolvedAudioCtxCtor();
+      if (typeof audioCtx.createDynamicsCompressor === 'function') {
+        limiterNode = audioCtx.createDynamicsCompressor();
+        limiterNode.threshold.value = -6;
+        limiterNode.knee.value = 12;
+        limiterNode.ratio.value = 4;
+        limiterNode.attack.value = 0.005;
+        limiterNode.release.value = 0.15;
+        limiterNode.connect(audioCtx.destination);
+      }
+      return audioCtx;
+    } catch {
+      audioCtx = null;
+      limiterNode = null;
+      return null;
+    }
+  }
+
+  function resumeAudioContext() {
+    if (!audioCtx || typeof audioCtx.resume !== 'function') return;
+    if (audioCtx.state === 'suspended') {
+      try {
+        const res = audioCtx.resume();
+        if (res && typeof res.catch === 'function') res.catch(() => {});
+      } catch {
+        // Ignore resume restrictions.
+      }
+    }
+  }
+
+  function getOrCreateGainNode(key, audio) {
+    if (gainNodes.has(key)) return gainNodes.get(key);
+    const ctx = ensureAudioContext();
+    if (!ctx || typeof ctx.createMediaElementSource !== 'function' || typeof ctx.createGain !== 'function') {
+      return null;
+    }
+    try {
+      const source = ctx.createMediaElementSource(audio);
+      const gainNode = ctx.createGain();
+      source.connect(gainNode);
+      gainNode.connect(limiterNode || ctx.destination);
+      gainNodes.set(key, gainNode);
+      return gainNode;
+    } catch {
+      return null;
+    }
+  }
 
   function getOrCreateAudio(key) {
     if (!Object.hasOwn(PACK_AUDIO_PATHS, key)) {
@@ -100,6 +177,7 @@ export function createPackAudioManager({ AudioCtor, storage, nowFn = () => Date.
   }
 
   function unlock() {
+    resumeAudioContext();
     if (unlocked) {
       return;
     }
@@ -116,7 +194,7 @@ export function createPackAudioManager({ AudioCtor, storage, nowFn = () => Date.
     }
   }
 
-  function play(key, { volume } = {}) {
+  function play(key, { volume, gain } = {}) {
     if (!Object.hasOwn(PACK_AUDIO_PATHS, key) || muted) {
       return Promise.resolve(false);
     }
@@ -138,6 +216,18 @@ export function createPackAudioManager({ AudioCtor, storage, nowFn = () => Date.
 
     const defaultVolume = key === 'menuClick' ? DEFAULT_MENU_CLICK_VOLUME : 1;
     audio.volume = clampVolume(volume, defaultVolume);
+
+    // Boost whiteFlash past the HTMLAudioElement 1.0 ceiling via a soft-limited GainNode.
+    const desiredGain = key === 'whiteFlash'
+      ? clampGain(gain, DEFAULT_WHITE_FLASH_GAIN)
+      : (gain !== undefined ? clampGain(gain, 1) : null);
+    if (desiredGain !== null) {
+      const gainNode = getOrCreateGainNode(key, audio);
+      if (gainNode) {
+        gainNode.gain.value = desiredGain;
+        resumeAudioContext();
+      }
+    }
     try {
       audio.currentTime = 0;
     } catch {
