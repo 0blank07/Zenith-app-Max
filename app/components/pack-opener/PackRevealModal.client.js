@@ -66,6 +66,10 @@ const WALKOUT_TIMINGS_DIRECT = {
   settled: 3650
 };
 
+// User-supplied local tunnel videos (video-only, no audio track; paired with .m4a cues).
+const WALKOUT_VIDEO_REVEAL_SRC = '/assets/video/pack-opener/winter-wonders-reveal.mp4';
+const WALKOUT_VIDEO_LOOP_SRC = '/assets/video/pack-opener/winter-wonders-loop.mp4';
+
 function getFocusableElements(container) {
   if (!container) return [];
   return Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
@@ -257,6 +261,8 @@ export default function PackRevealModal({
   const phaseRef = useRef('sealed');
   const playedRevealKeyRef = useRef('');
   const startedWithRipRef = useRef(false);
+  const revealVideoRef = useRef(null);
+  const loopVideoRef = useRef(null);
   const closeModalRef = useRef(null);
   const skipToSummaryRef = useRef(null);
   const audioManagerRef = useRef(audioManager);
@@ -316,6 +322,12 @@ export default function PackRevealModal({
   const [stateRevealKey, setStateRevealKey] = useState(() => (open && hasPulls ? computedRevealKey : ''));
   const [phase, setPhase] = useState(() => (open && hasPulls ? defaultPhaseForMode : 'sealed'));
   const [beat, setBeat] = useState(() => (open && hasPulls ? defaultBeatForMode : 'idle'));
+  const [videoStage, setVideoStage] = useState(() => (
+    open && hasPulls && mode === 'single' && animationsEnabled && isWalkoutTier
+      ? 'reveal'
+      : 'hidden'
+  ));
+  const [videoFailed, setVideoFailed] = useState(false);
   // Never paint a previous opening's summary/reveal frame when a new batch opens.
   const isStaleKey = open && hasPulls && stateRevealKey !== computedRevealKey;
   const effectivePhase = isStaleKey ? defaultPhaseForMode : phase;
@@ -333,11 +345,69 @@ export default function PackRevealModal({
     audioManagerRef.current?.stopAll?.();
   }, []);
 
+  const pauseAndResetVideos = useCallback(() => {
+    for (const ref of [revealVideoRef, loopVideoRef]) {
+      const el = ref.current;
+      if (!el) continue;
+      try {
+        el.pause();
+        el.currentTime = 0;
+      } catch {
+        // Ignore media reset errors before metadata is loaded.
+      }
+    }
+  }, []);
+
+  const playRevealVideoFromStart = useCallback(() => {
+    const loopEl = loopVideoRef.current;
+    if (loopEl) {
+      try {
+        loopEl.pause();
+        loopEl.currentTime = 0;
+      } catch {
+        // Ignore media reset errors before metadata is loaded.
+      }
+    }
+    const revealEl = revealVideoRef.current;
+    if (!revealEl) return;
+    try {
+      revealEl.currentTime = 0;
+      const p = revealEl.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch {
+      // Ignore autoplay errors in restricted environments; CSS stadium fallback remains visible.
+    }
+  }, []);
+
+  const playLoopVideoFromStart = useCallback(() => {
+    const revealEl = revealVideoRef.current;
+    if (revealEl) {
+      try {
+        revealEl.pause();
+      } catch {
+        // Ignore pause errors.
+      }
+    }
+    const loopEl = loopVideoRef.current;
+    if (!loopEl) return;
+    try {
+      if (loopEl.paused) {
+        const p = loopEl.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      }
+    } catch {
+      // Ignore autoplay errors.
+    }
+  }, []);
+
   // Reset modal phase cleanly whenever closed or opened for a new batch/pick.
   useEffect(() => {
     clearRevealTimers();
     if (!open || !hasPulls) {
       playedRevealKeyRef.current = '';
+      pauseAndResetVideos();
+      setVideoStage('hidden');
+      setVideoFailed(false);
       setStateRevealKey('');
       setPhase('sealed');
       setBeat('idle');
@@ -347,16 +417,22 @@ export default function PackRevealModal({
       playedRevealKeyRef.current = '';
     }
     startedWithRipRef.current = false;
+    setVideoFailed(false);
     setStateRevealKey(computedRevealKey);
     if (mode === 'single') {
       if (animationsEnabled) {
         setPhase('revealing');
         setBeat(isWalkoutTier ? 'stage' : 'card');
+        setVideoStage(isWalkoutTier ? 'reveal' : 'hidden');
       } else {
+        pauseAndResetVideos();
+        setVideoStage('hidden');
         setPhase('reduced');
         setBeat('settled');
       }
     } else {
+      pauseAndResetVideos();
+      setVideoStage('hidden');
       setPhase('sealed');
       setBeat('idle');
     }
@@ -370,10 +446,49 @@ export default function PackRevealModal({
     if (open && (effectivePhase === 'revealing' || effectivePhase === 'opening') && !animationsEnabled) {
       clearRevealTimers();
       stopRevealAudio();
+      pauseAndResetVideos();
+      setVideoStage('hidden');
       setPhase('reduced');
       setBeat('settled');
     }
-  }, [animationsEnabled, clearRevealTimers, effectivePhase, open, stopRevealAudio]);
+  }, [animationsEnabled, clearRevealTimers, effectivePhase, open, pauseAndResetVideos, stopRevealAudio]);
+
+  // Keep reveal -> loop video playback synchronized with modal state.
+  useEffect(() => {
+    if (!open || !hasPulls || !isWalkoutTier || !animationsEnabled || videoFailed) {
+      pauseAndResetVideos();
+      return undefined;
+    }
+    if (effectivePhase === 'revealing') {
+      if (videoStage === 'loop') {
+        playLoopVideoFromStart();
+      } else if (videoStage === 'reveal') {
+        playRevealVideoFromStart();
+      } else {
+        setVideoStage('reveal');
+      }
+    } else if (effectivePhase === 'summary') {
+      if (videoStage !== 'loop') {
+        setVideoStage('loop');
+      } else {
+        playLoopVideoFromStart();
+      }
+    } else {
+      pauseAndResetVideos();
+    }
+    return undefined;
+  }, [
+    animationsEnabled,
+    effectivePhase,
+    hasPulls,
+    isWalkoutTier,
+    open,
+    pauseAndResetVideos,
+    playLoopVideoFromStart,
+    playRevealVideoFromStart,
+    videoFailed,
+    videoStage
+  ]);
 
   // Brief foil-rip & burst choreography before launching the walkout sequence.
   useEffect(() => {
@@ -447,16 +562,22 @@ export default function PackRevealModal({
     clearRevealTimers();
     stopRevealAudio();
     if (typeof onMenuClick === 'function') onMenuClick();
+    if (isWalkoutTier && animationsEnabled && !videoFailed) {
+      setVideoStage('loop');
+      playLoopVideoFromStart();
+    }
     setPhase('summary');
     setBeat('settled');
-  }, [clearRevealTimers, onMenuClick, stopRevealAudio]);
+  }, [animationsEnabled, clearRevealTimers, isWalkoutTier, onMenuClick, playLoopVideoFromStart, stopRevealAudio, videoFailed]);
 
   const handleCloseModal = useCallback(() => {
     clearRevealTimers();
     stopRevealAudio();
+    pauseAndResetVideos();
+    setVideoStage('hidden');
     if (typeof onMenuClick === 'function') onMenuClick();
     if (typeof onClose === 'function') onClose();
-  }, [clearRevealTimers, onClose, onMenuClick, stopRevealAudio]);
+  }, [clearRevealTimers, onClose, onMenuClick, pauseAndResetVideos, stopRevealAudio]);
 
   closeModalRef.current = handleCloseModal;
   skipToSummaryRef.current = handleSkipToSummary;
@@ -466,6 +587,8 @@ export default function PackRevealModal({
     if (!animationsEnabled) {
       startedWithRipRef.current = false;
       playRevealAudioForTier(revealTier);
+      pauseAndResetVideos();
+      setVideoStage('hidden');
       setPhase('reduced');
       setBeat('settled');
       return;
@@ -474,15 +597,21 @@ export default function PackRevealModal({
     startedWithRipRef.current = true;
     playedRevealKeyRef.current = computedRevealKey;
     playRevealAudioForTier(revealTier);
+    if (isWalkoutTier && !videoFailed) {
+      setVideoStage('reveal');
+      playRevealVideoFromStart();
+    }
     setBeat('idle');
     setPhase('opening');
-  }, [animationsEnabled, audioManager, computedRevealKey, playRevealAudioForTier, revealTier]);
+  }, [animationsEnabled, audioManager, computedRevealKey, isWalkoutTier, pauseAndResetVideos, playRevealAudioForTier, playRevealVideoFromStart, revealTier, videoFailed]);
 
   const handleReplayWalkout = useCallback(() => {
     clearRevealTimers();
     stopRevealAudio();
     audioManager?.unlock?.();
     if (!animationsEnabled) {
+      pauseAndResetVideos();
+      setVideoStage('hidden');
       setPhase('reduced');
       setBeat('settled');
       return;
@@ -490,22 +619,28 @@ export default function PackRevealModal({
     startedWithRipRef.current = false;
     playedRevealKeyRef.current = computedRevealKey;
     playRevealAudioForTier(revealTier);
+    if (isWalkoutTier && !videoFailed) {
+      setVideoStage('reveal');
+      playRevealVideoFromStart();
+    }
     setBeat(isWalkoutTier ? 'stage' : 'card');
     setPhase('revealing');
-  }, [animationsEnabled, audioManager, clearRevealTimers, computedRevealKey, isWalkoutTier, playRevealAudioForTier, revealTier, stopRevealAudio]);
+  }, [animationsEnabled, audioManager, clearRevealTimers, computedRevealKey, isWalkoutTier, pauseAndResetVideos, playRevealAudioForTier, playRevealVideoFromStart, revealTier, stopRevealAudio, videoFailed]);
 
   const handleToggleAnimationsClick = useCallback(() => {
     if (typeof onMenuClick === 'function') onMenuClick();
     if (animationsEnabled && (effectivePhase === 'revealing' || effectivePhase === 'opening')) {
       clearRevealTimers();
       stopRevealAudio();
+      pauseAndResetVideos();
+      setVideoStage('hidden');
       setPhase('reduced');
       setBeat('settled');
     }
     if (typeof onToggleAnimations === 'function') {
       onToggleAnimations();
     }
-  }, [animationsEnabled, clearRevealTimers, effectivePhase, onMenuClick, onToggleAnimations, stopRevealAudio]);
+  }, [animationsEnabled, clearRevealTimers, effectivePhase, onMenuClick, onToggleAnimations, pauseAndResetVideos, stopRevealAudio]);
 
   // Ref-counted body scroll lock, focus save/restore, and timer/audio cleanup.
   // Kept independent of `phase` and `suspended` so stacked modals preserve
@@ -534,12 +669,13 @@ export default function PackRevealModal({
       clearRevealTimers();
       playedRevealKeyRef.current = '';
       stopRevealAudio();
+      pauseAndResetVideos();
       if (previousFocusRef.current && previousFocusRef.current.isConnected) {
         previousFocusRef.current.focus();
       }
       previousFocusRef.current = null;
     };
-  }, [clearRevealTimers, hasPulls, open, stopRevealAudio]);
+  }, [clearRevealTimers, hasPulls, open, pauseAndResetVideos, stopRevealAudio]);
 
   // Escape & focus-trap listener detached while a higher modal (e.g. SharePullModal) is open.
   useEffect(() => {
@@ -636,11 +772,58 @@ export default function PackRevealModal({
         tabIndex={-1}
         className={`${styles.revealArena} ${arenaThemeClass}`}
       >
-        {/* Full-bleed stadium floodlights & pitch horizon backdrop */}
+        {/* Full-bleed stadium floodlights & pitch horizon backdrop (+ walkout reveal->loop videos) */}
         <div className={styles.stadiumBackdropFx} aria-hidden="true">
           <div className={styles.stadiumBeamLeft} />
           <div className={styles.stadiumBeamRight} />
           <div className={styles.stadiumPitchFloor} />
+          {isWalkoutTier && animationsEnabled && !videoFailed ? (
+            <div className={styles.revealVideoLayer}>
+              <video
+                ref={revealVideoRef}
+                src={WALKOUT_VIDEO_REVEAL_SRC}
+                muted
+                playsInline
+                preload="auto"
+                className={`${styles.revealVideo} ${
+                  effectivePhase === 'revealing' && videoStage === 'reveal'
+                    ? styles.revealVideoActive
+                    : ''
+                }`}
+                onEnded={() => {
+                  setVideoStage('loop');
+                  playLoopVideoFromStart();
+                }}
+                onError={() => setVideoFailed(true)}
+              />
+              <video
+                ref={loopVideoRef}
+                src={WALKOUT_VIDEO_LOOP_SRC}
+                muted
+                playsInline
+                loop
+                preload="auto"
+                className={`${styles.revealVideo} ${
+                  (effectivePhase === 'revealing' || isSummary) && videoStage === 'loop'
+                    ? styles.revealVideoActive
+                    : ''
+                }`}
+                onError={() => setVideoFailed(true)}
+              />
+              <div
+                className={`${styles.revealVideoScrim} ${
+                  isSummary ? styles.revealVideoScrimSummary : ''
+                } ${
+                  (effectivePhase === 'revealing' || isSummary) && videoStage !== 'hidden'
+                    ? styles.revealVideoScrimActive
+                    : ''
+                }`}
+              />
+              {revealTier === 'A' && effectivePhase === 'revealing' ? (
+                <div className={styles.revealVideoTintA} />
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
         {/* Minimal floating top bar (always 100% visible, zero ad/nav occlusion) */}
