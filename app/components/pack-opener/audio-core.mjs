@@ -248,6 +248,13 @@ export function createPackAudioManager({
     }
   }
 
+  function getCurrentTime(key) {
+    const audio = instances.get(key);
+    if (!audio) return null;
+    const t = Number(audio.currentTime);
+    return Number.isFinite(t) && t >= 0 ? t : null;
+  }
+
   function isMuted() {
     return muted;
   }
@@ -265,6 +272,7 @@ export function createPackAudioManager({
     unlock,
     play,
     stopAll,
+    getCurrentTime,
     isMuted,
     setMuted
   };

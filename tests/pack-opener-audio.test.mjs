@@ -179,10 +179,12 @@ test('stopAll() pauses active audio and resets currentTime = 0', async () => {
   const storage = createMemoryStorage();
   const manager = createPackAudioManager({ AudioCtor, storage, nowFn: () => 5000 });
 
+  assert.equal(manager.getCurrentTime('whiteFlash'), null);
   await manager.play('whiteFlash');
   await manager.play('poolA');
   instances[0].currentTime = 2.4;
   instances[1].currentTime = 1.1;
+  assert.equal(manager.getCurrentTime('whiteFlash'), 2.4);
 
   manager.stopAll();
 
@@ -190,6 +192,7 @@ test('stopAll() pauses active audio and resets currentTime = 0', async () => {
   assert.equal(instances[0].currentTime, 0);
   assert.equal(instances[1].pauseCalls, 1);
   assert.equal(instances[1].currentTime, 0);
+  assert.equal(manager.getCurrentTime('whiteFlash'), 0);
 });
 
 test('rejected audio.play() promise resolves silently with zero unhandled rejection', async () => {

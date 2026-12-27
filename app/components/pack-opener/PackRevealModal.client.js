@@ -49,22 +49,26 @@ const CONFETTI_PIECES_BLUE = CONFETTI_PIECES_GOLD.map((piece, idx) => ({
   color: ['#BAE6FD', '#38BDF8', '#FFFFFF', '#7DD3FC', '#5EEAD4', '#4DA8FF'][idx % 6]
 }));
 
-// Paced to flow across the full 7.04s reveal video before handing off to the looping stadium stage.
+// Exact hit timestamps (seconds) in winter-wonders-start.m4a:
+// 0.00 intro swirl -> 1.95 boom #1 (nation) -> 3.20 boom #2 (position)
+// -> 4.45 boom #3 (club) -> 6.05 drop (card slam + applause) -> 7.20 settled (looping stage).
 const FOIL_RIP_MS = 420;
-const WALKOUT_TIMINGS_WITH_RIP = {
-  nation: 1100,
-  position: 2800,
-  club: 4500,
-  card: 6200,
-  settled: 7400
-};
-const WALKOUT_TIMINGS_DIRECT = {
-  nation: 1200,
-  position: 2900,
-  club: 4600,
-  card: 6300,
-  settled: 7500
-};
+const WALKOUT_BEAT_TIMES_SEC = Object.freeze({
+  nation: 1.95,
+  position: 3.2,
+  club: 4.45,
+  card: 6.05,
+  settled: 7.2
+});
+
+function resolveWalkoutBeatAtTime(timeSec) {
+  if (timeSec >= WALKOUT_BEAT_TIMES_SEC.settled) return 'settled';
+  if (timeSec >= WALKOUT_BEAT_TIMES_SEC.card) return 'card';
+  if (timeSec >= WALKOUT_BEAT_TIMES_SEC.club) return 'club';
+  if (timeSec >= WALKOUT_BEAT_TIMES_SEC.position) return 'position';
+  if (timeSec >= WALKOUT_BEAT_TIMES_SEC.nation) return 'nation';
+  return 'stage';
+}
 
 // User-supplied local tunnel videos (video-only, no audio track; paired with .m4a cues).
 const WALKOUT_VIDEO_REVEAL_SRC = '/assets/video/pack-opener/winter-wonders-reveal.mp4';
@@ -259,9 +263,10 @@ export default function PackRevealModal({
   const timersRef = useRef([]);
   const primaryBtnRef = useRef(null);
   const phaseRef = useRef('sealed');
+  const beatRef = useRef('idle');
   const playedRevealKeyRef = useRef('');
   const playedCardAudioKeyRef = useRef('');
-  const startedWithRipRef = useRef(false);
+  const rafRef = useRef(null);
   const revealVideoRef = useRef(null);
   const loopVideoRef = useRef(null);
   const closeModalRef = useRef(null);
@@ -340,6 +345,10 @@ export default function PackRevealModal({
       window.clearTimeout(id);
     }
     timersRef.current = [];
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
   }, []);
 
   const stopRevealAudio = useCallback(() => {
@@ -419,7 +428,9 @@ export default function PackRevealModal({
       playedRevealKeyRef.current = '';
       playedCardAudioKeyRef.current = '';
     }
-    startedWithRipRef.current = false;
+    beatRef.current = mode === 'single'
+      ? (animationsEnabled ? (isWalkoutTier ? 'stage' : 'card') : 'settled')
+      : 'idle';
     setVideoFailed(false);
     setStateRevealKey(computedRevealKey);
     if (mode === 'single') {
@@ -466,7 +477,10 @@ export default function PackRevealModal({
       if (videoStage === 'loop') {
         playLoopVideoFromStart();
       } else if (videoStage === 'reveal') {
-        playRevealVideoFromStart();
+        const revealEl = revealVideoRef.current;
+        if (revealEl && revealEl.paused) {
+          playRevealVideoFromStart();
+        }
       } else {
         setVideoStage('reveal');
       }
@@ -519,7 +533,7 @@ export default function PackRevealModal({
     manager.stopAll?.();
     manager.unlock?.();
     if (withWalkout && (tier === 'A' || tier === 'B')) {
-      manager.play?.('walkoutStart', { volume: 0.6 });
+      manager.play?.('walkoutStart', { volume: 0.58 });
       return;
     }
     if (tier === 'A') {
@@ -533,25 +547,21 @@ export default function PackRevealModal({
     const manager = audioManagerRef.current;
     if (!manager) return;
     manager.unlock?.();
-    manager.play?.('walkoutApplause', { volume: 0.9 });
+    manager.play?.('walkoutApplause', { volume: 0.92 });
     if (tier === 'A') {
-      manager.play?.('poolA', { volume: 0.85 });
+      manager.play?.('poolA', { volume: 0.72 });
     } else {
-      manager.play?.('normalReveal', { volume: 0.8 });
+      manager.play?.('normalReveal', { volume: 0.65 });
     }
   }, []);
 
-  // Run the rarity-tiered walkout sequence ONCE for the single highest-OVR hero card.
+  // Run the rarity-tiered walkout sequence locked to the audio master clock (with video / wall-clock fallback).
   useEffect(() => {
     if (!open || !hasPulls || effectivePhase !== 'revealing' || !animationsEnabled) {
       return undefined;
     }
 
     clearRevealTimers();
-    const queue = (fn, delayMs) => {
-      const id = window.setTimeout(fn, delayMs);
-      timersRef.current.push(id);
-    };
 
     const shouldPlay = playedRevealKeyRef.current !== computedRevealKey;
     if (shouldPlay) {
@@ -560,22 +570,61 @@ export default function PackRevealModal({
     }
 
     if (isWalkoutTier) {
-      const timings = startedWithRipRef.current ? WALKOUT_TIMINGS_WITH_RIP : WALKOUT_TIMINGS_DIRECT;
+      beatRef.current = 'stage';
       setBeat('stage');
-      queue(() => setBeat('nation'), timings.nation);
-      queue(() => setBeat('position'), timings.position);
-      queue(() => setBeat('club'), timings.club);
-      queue(() => {
-        if (playedCardAudioKeyRef.current !== computedRevealKey) {
-          playedCardAudioKeyRef.current = computedRevealKey;
-          playCardSlamAudioForTier(revealTier);
+      const startWallMs = performance.now();
+      let maxSeenSec = 0;
+
+      const tick = () => {
+        const audioTime = audioManagerRef.current?.getCurrentTime?.('walkoutStart');
+        const videoEl = revealVideoRef.current;
+        const videoTime = videoEl && !videoEl.paused && Number.isFinite(videoEl.currentTime)
+          ? videoEl.currentTime
+          : null;
+        const wallSec = (performance.now() - startWallMs) / 1000;
+
+        // Prefer audio playback position when moving; never move backwards if audio resets/finishes.
+        let currentSec = wallSec;
+        if (typeof audioTime === 'number' && audioTime > 0.01) {
+          currentSec = audioTime;
+        } else if (typeof videoTime === 'number' && videoTime > 0.01) {
+          currentSec = videoTime;
         }
-        setBeat('card');
-      }, timings.card);
-      queue(() => setBeat('settled'), timings.settled);
+        if (currentSec > maxSeenSec) {
+          maxSeenSec = currentSec;
+        } else {
+          currentSec = maxSeenSec;
+        }
+
+        const nextBeat = resolveWalkoutBeatAtTime(currentSec);
+        if (nextBeat !== beatRef.current) {
+          beatRef.current = nextBeat;
+          if (
+            (nextBeat === 'card' || nextBeat === 'settled')
+            && playedCardAudioKeyRef.current !== computedRevealKey
+          ) {
+            playedCardAudioKeyRef.current = computedRevealKey;
+            playCardSlamAudioForTier(revealTier);
+          }
+          setBeat(nextBeat);
+        }
+
+        if (nextBeat !== 'settled') {
+          rafRef.current = window.requestAnimationFrame(tick);
+        } else {
+          rafRef.current = null;
+        }
+      };
+
+      rafRef.current = window.requestAnimationFrame(tick);
     } else {
+      beatRef.current = 'card';
       setBeat('card');
-      queue(() => setBeat('settled'), 600);
+      const id = window.setTimeout(() => {
+        beatRef.current = 'settled';
+        setBeat('settled');
+      }, 600);
+      timersRef.current.push(id);
     }
 
     return () => {
@@ -610,23 +659,29 @@ export default function PackRevealModal({
   const handleStartReveal = useCallback(() => {
     audioManager?.unlock?.();
     if (!animationsEnabled) {
-      startedWithRipRef.current = false;
       playRevealAudioForTier(revealTier);
       pauseAndResetVideos();
       setVideoStage('hidden');
+      beatRef.current = 'settled';
       setPhase('reduced');
       setBeat('settled');
       return;
     }
-    // Fire reveal SFX directly inside the click gesture so browsers never block it.
-    startedWithRipRef.current = true;
+    // Start audio, video, and walkout beats simultaneously at t=0.00s for tight beat sync.
     playedRevealKeyRef.current = computedRevealKey;
     playedCardAudioKeyRef.current = '';
     playRevealAudioForTier(revealTier, { withWalkout: isWalkoutTier });
-    if (isWalkoutTier && !videoFailed) {
-      setVideoStage('reveal');
-      playRevealVideoFromStart();
+    if (isWalkoutTier) {
+      if (!videoFailed) {
+        setVideoStage('reveal');
+        playRevealVideoFromStart();
+      }
+      beatRef.current = 'stage';
+      setBeat('stage');
+      setPhase('revealing');
+      return;
     }
+    beatRef.current = 'idle';
     setBeat('idle');
     setPhase('opening');
   }, [animationsEnabled, audioManager, computedRevealKey, isWalkoutTier, pauseAndResetVideos, playRevealAudioForTier, playRevealVideoFromStart, revealTier, videoFailed]);
@@ -638,11 +693,11 @@ export default function PackRevealModal({
     if (!animationsEnabled) {
       pauseAndResetVideos();
       setVideoStage('hidden');
+      beatRef.current = 'settled';
       setPhase('reduced');
       setBeat('settled');
       return;
     }
-    startedWithRipRef.current = false;
     playedRevealKeyRef.current = computedRevealKey;
     playedCardAudioKeyRef.current = '';
     playRevealAudioForTier(revealTier, { withWalkout: isWalkoutTier });
@@ -650,7 +705,9 @@ export default function PackRevealModal({
       setVideoStage('reveal');
       playRevealVideoFromStart();
     }
-    setBeat(isWalkoutTier ? 'stage' : 'card');
+    const startBeat = isWalkoutTier ? 'stage' : 'card';
+    beatRef.current = startBeat;
+    setBeat(startBeat);
     setPhase('revealing');
   }, [animationsEnabled, audioManager, clearRevealTimers, computedRevealKey, isWalkoutTier, pauseAndResetVideos, playRevealAudioForTier, playRevealVideoFromStart, revealTier, stopRevealAudio, videoFailed]);
 
