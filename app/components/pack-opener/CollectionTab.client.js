@@ -419,6 +419,41 @@ export default function CollectionTab({
     });
   };
 
+  const allFilteredSelected = useMemo(
+    () => filteredItems.length > 0 && filteredItems.every((item) => selectedIds.has(String(item.id))),
+    [filteredItems, selectedIds]
+  );
+
+  const handleToggleSelectAll = () => {
+    if (typeof onMenuClick === 'function') onMenuClick();
+    setActionError('');
+    if (filteredItems.length === 0) {
+      setSelectedIds(new Set());
+      return;
+    }
+    if (allFilteredSelected) {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        for (const item of filteredItems) {
+          next.delete(String(item.id));
+        }
+        return next;
+      });
+      setActionMessage('');
+      return;
+    }
+    const next = new Set(selectedIds);
+    for (const item of filteredItems) {
+      next.add(String(item.id));
+    }
+    setSelectedIds(next);
+    setActionMessage(
+      hasActiveFilters
+        ? `Selected ${filteredItems.length} card${filteredItems.length === 1 ? '' : 's'} in the current filtered view.`
+        : `Selected all ${filteredItems.length} card${filteredItems.length === 1 ? '' : 's'}.`
+    );
+  };
+
   const handleSelectExtraCopies = () => {
     if (typeof onMenuClick === 'function') onMenuClick();
     setActionError('');
@@ -658,6 +693,16 @@ export default function CollectionTab({
               />
               <span>Duplicates only</span>
             </label>
+
+            <button
+              type="button"
+              className={styles.secondaryActionBtn}
+              disabled={filteredItems.length === 0 || isDeleting}
+              aria-pressed={allFilteredSelected}
+              onClick={handleToggleSelectAll}
+            >
+              {allFilteredSelected ? 'Deselect all' : `Select all (${filteredItems.length})`}
+            </button>
 
             <button
               type="button"
