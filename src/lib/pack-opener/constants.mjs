@@ -3,7 +3,7 @@ export const PPM_SCALE = 1_000_000;
 export const WELCOME_VOUCHERS = 250;
 export const DAILY_VOUCHER_GRANT = 70;
 export const MAX_VOUCHERS = 650;
-export const MAX_INVENTORY_ITEMS = 250;
+export const MAX_INVENTORY_ITEMS = 500;
 
 export const DEFAULT_PROBS_PPM = Object.freeze({
   A: 15_000,

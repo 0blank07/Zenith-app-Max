@@ -372,7 +372,7 @@ test('guest-store matches server state shape, recovers from corrupt JSON, and ru
   assert.equal(initial.wallet.welcomeBonusClaimed, true);
   assert.equal(initial.wallet.dailyGrant, 70);
   assert.equal(initial.wallet.maxVouchers, 650);
-  assert.equal(initial.maxInventoryItems, 250);
+  assert.equal(initial.maxInventoryItems, 500);
 
   const { event, revision, players } = makeFixtureEvent();
   const open10 = guestOpenDraftPacks({

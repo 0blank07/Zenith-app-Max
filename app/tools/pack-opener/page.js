@@ -42,8 +42,8 @@ const FAQ_ITEMS = [
     a: 'Yes. Paused events keep your existing Pool B and Pool A pity counters untouched. Opening is temporarily disabled while admins review or update the draft, and progress resumes once it reopens.'
   },
   {
-    q: 'Why is My Collection capped at 250 cards?',
-    a: 'The active inventory cap is 250 cards to keep browsing and exchanges fast. If opening a ×1 or ×10 draft would push you over 250, remove unwanted cards or trade them into exchanges before pulling again.'
+    q: 'Why is My Collection capped at 500 cards?',
+    a: 'The active inventory cap is 500 cards to keep browsing and exchanges fast. If opening a ×1 or ×10 draft would push you over 500, remove unwanted cards or trade them into exchanges before pulling again.'
   },
   {
     q: 'Can I play as a guest without signing in?',

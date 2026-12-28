@@ -1261,7 +1261,7 @@ describe('repository transactional behaviors (fake-client suite)', () => {
     );
   });
 
-  test('3. 249/250 inventory cap holds under concurrent restore + openDraftPacks(1), and mixed foreign itemIds roll back atomically', async () => {
+  test('3. 499/500 inventory cap holds under concurrent restore + openDraftPacks(1), and mixed foreign itemIds roll back atomically', async () => {
     const db = createFakeBlogDb();
     const userId = randomUUID();
     const otherUserId = randomUUID();
@@ -1269,7 +1269,7 @@ describe('repository transactional behaviors (fake-client suite)', () => {
     db.seedWallet({ user_id: userId, vouchers_remaining: 20 });
     db.seedWallet({ user_id: otherUserId, vouchers_remaining: 20 });
 
-    const ownItems = db.seedInventory(userId, 249, 'C', 100);
+    const ownItems = db.seedInventory(userId, 499, 'C', 100);
     const deletedOwn = db.seedInventory(userId, 1, 'C', 101)[0];
     deletedOwn.deleted_at = NOW.toISOString();
     const foreignItem = db.seedInventory(otherUserId, 1, 'C', 102)[0];
@@ -1297,7 +1297,7 @@ describe('repository transactional behaviors (fake-client suite)', () => {
     const activeCount = db.getState().pack_inventory_items.filter(
       (i) => i.user_id === userId && i.deleted_at === null
     ).length;
-    assert.equal(activeCount, 250);
+    assert.equal(activeCount, 500);
 
     // Mixed valid + foreign itemIds in softDeleteInventoryItems must roll back cleanly.
     const validId = ownItems[0].id;
@@ -2315,7 +2315,7 @@ describe(
       );
     });
 
-    test('3. concurrent restore + openDraftPacks(1) at 249/250 and foreign itemId rollback', async () => {
+    test('3. concurrent restore + openDraftPacks(1) at 499/500 and foreign itemId rollback', async () => {
       const userId = await createTestUser();
       const otherUserId = await createTestUser();
       const adminId = await createTestUser();
@@ -2328,7 +2328,7 @@ describe(
       );
 
       let firstOwnId;
-      for (let i = 0; i < 249; i += 1) {
+      for (let i = 0; i < 499; i += 1) {
         const res = await pool.query(
           `INSERT INTO pack_inventory_items (user_id, source_label, player_id, pool, ovr, position, acquired_via, card_snapshot_json)
            VALUES ($1, 'Seed', $2, 'C', 100, 'CM', 'draft_1x', $3::jsonb) RETURNING id`,

@@ -30,7 +30,7 @@ test('economy and default draft constants match PRD v3.1', () => {
   assert.equal(WELCOME_VOUCHERS, 250);
   assert.equal(DAILY_VOUCHER_GRANT, 70);
   assert.equal(MAX_VOUCHERS, 650);
-  assert.equal(MAX_INVENTORY_ITEMS, 250);
+  assert.equal(MAX_INVENTORY_ITEMS, 500);
 
   assert.deepEqual(DEFAULT_PROBS_PPM, { A: 15_000, B: 180_000, C: 805_000 });
   assert.equal(DEFAULT_PROBS_PPM.A + DEFAULT_PROBS_PPM.B + DEFAULT_PROBS_PPM.C, PPM_SCALE);
