@@ -12,6 +12,8 @@ export const SEA_COUNTRY_CODES = Object.freeze([
   'VN'
 ]);
 
+export const STAKE_BLOCKED_COUNTRY_CODES = Object.freeze(['IN']);
+
 export const VISITOR_COUNTRY_COOKIE = 'zenith_visitor_country';
 
 export function normalizeCountryCode(value) {
@@ -31,6 +33,32 @@ export function isSeaCountryCode(value) {
   return SEA_COUNTRY_CODES.includes(countryCode);
 }
 
+/**
+ * Fails closed: returns true only for a valid 2-letter ISO country code
+ * that is neither unknown ('XX') nor in STAKE_BLOCKED_COUNTRY_CODES (e.g. 'IN').
+ */
+export function shouldShowStakeBanner(value) {
+  const countryCode = normalizeCountryCode(value);
+  if (!/^[A-Z]{2}$/.test(countryCode) || countryCode === 'XX') {
+    return false;
+  }
+  return !STAKE_BLOCKED_COUNTRY_CODES.includes(countryCode);
+}
+
+export function readVisitorCountryCookie(cookieHeader = typeof document === 'undefined' ? '' : document.cookie) {
+  if (!cookieHeader) return '';
+
+  const prefix = `${VISITOR_COUNTRY_COOKIE}=`;
+  const cookie = String(cookieHeader)
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(prefix));
+  if (!cookie) return '';
+
+  const countryCode = normalizeCountryCode(safeDecodeCookieValue(cookie.slice(prefix.length)));
+  return countryCode && countryCode !== 'XX' ? countryCode : '';
+}
+
 export function resolveVisitorCountryCode(request) {
   const geoCountry = normalizeCountryCode(request?.geo?.country);
   if (geoCountry) return geoCountry;
@@ -47,18 +75,8 @@ export function resolveVisitorCountryCode(request) {
       if (countryCode && countryCode !== 'XX') return countryCode;
     }
 
-    const cookieHeader = headers.get('cookie');
-    if (cookieHeader) {
-      const prefix = `${VISITOR_COUNTRY_COOKIE}=`;
-      const cookie = cookieHeader
-        .split(';')
-        .map((part) => part.trim())
-        .find((part) => part.startsWith(prefix));
-      if (cookie) {
-        const countryCode = normalizeCountryCode(safeDecodeCookieValue(cookie.slice(prefix.length)));
-        if (countryCode && countryCode !== 'XX') return countryCode;
-      }
-    }
+    const countryCode = readVisitorCountryCookie(headers.get('cookie'));
+    if (countryCode) return countryCode;
   }
 
   return '';
