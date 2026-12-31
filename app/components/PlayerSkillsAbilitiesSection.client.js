@@ -34,7 +34,7 @@ function dispatchSkillBoosts(playerId, boosts) {
 
 export default function PlayerSkillsAbilitiesSection({ playerId, currentRank = 0 }) {
   const normalizedPlayerId = String(playerId || '').trim();
-  const normalizedRank = clamp(toNumber(currentRank, 0), 0, 5);
+  const normalizedRank = clamp(toNumber(currentRank, 0), 0, 6);
   const skillRequestSequenceRef = useRef(0);
   const skillModalRef = useRef(null);
 

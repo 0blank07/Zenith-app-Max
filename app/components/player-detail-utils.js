@@ -1,7 +1,7 @@
 export function parseRank(rankValue) {
   const parsed = Number.parseInt(String(rankValue ?? '0'), 10);
   if (!Number.isFinite(parsed)) return 0;
-  return Math.min(5, Math.max(0, parsed));
+  return Math.min(6, Math.max(0, parsed));
 }
 
 export function renderStars(value) {
@@ -103,7 +103,8 @@ export const RANK_COLORS = Object.freeze({
   2: '#6366F1',
   3: '#8B5CF6',
   4: '#FF6B6B',
-  5: '#FFB86B'
+  5: '#FFB86B',
+  6: '#EC4899'
 });
 
 export const RANK_SPRITES = Object.freeze({
@@ -111,5 +112,6 @@ export const RANK_SPRITES = Object.freeze({
   2: '/assets/images/ranks/blue_rank_enhanced_main.webp',
   3: '/assets/images/ranks/purple_rank_enhanced_main.webp',
   4: '/assets/images/ranks/red_rank_enhanced_main.webp',
-  5: '/assets/images/ranks/gold_rank_enhanced_main.webp'
+  5: '/assets/images/ranks/gold_rank_enhanced_main.webp',
+  6: 'https://images.zenithfcm.com/elite_rank_animation.png'
 });

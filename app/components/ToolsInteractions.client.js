@@ -820,7 +820,8 @@ const RANK_SPRITES = Object.freeze({
   2: '/assets/images/ranks/blue_rank_enhanced_main.webp',
   3: '/assets/images/ranks/purple_rank_enhanced_main.webp',
   4: '/assets/images/ranks/red_rank_enhanced_main.webp',
-  5: '/assets/images/ranks/gold_rank_enhanced_main.webp'
+  5: '/assets/images/ranks/gold_rank_enhanced_main.webp',
+  6: 'https://images.zenithfcm.com/elite_rank_animation.png'
 });
 
 function normalizeTool(value) {
@@ -921,7 +922,7 @@ function normalizeSkillAllocations(value) {
 
 function hasLocalCustomization(player) {
   if (!player || typeof player !== 'object') return false;
-  const rank = clamp(toNumber(player?.rank ?? player?.selectedRank ?? player?.rank_level ?? player?.rankLevel, 0), 0, 5);
+  const rank = clamp(toNumber(player?.rank ?? player?.selectedRank ?? player?.rank_level ?? player?.rankLevel, 0), 0, 6);
   const trainingLevel = clamp(toNumber(player?.trainingLevel ?? player?.training_level, 0), 0, 30);
   const selectedSkills = normalizeSelectedSkills(player?.selectedSkills ?? player?.selected_skills);
   const skillAllocations = normalizeSkillAllocations(player?.skillAllocations ?? player?.skill_allocations);
@@ -967,7 +968,7 @@ function normalizePlayer(player, index) {
   const rank = clamp(
     toNumber(player?.rank ?? player?.selectedRank ?? player?.rank_level ?? player?.rankLevel, 0),
     0,
-    5
+    6
   );
   const trainingLevel = clamp(toNumber(player?.trainingLevel ?? player?.training_level, 0), 0, 30);
   const ovr = toNumber(player?.ovr ?? player?.overallrating ?? player?.rating, 0);
@@ -2249,7 +2250,7 @@ export default function ToolsInteractions({ players = [], initialTool = '', filt
     const currentPlayer = playersById.get(playerId);
     if (!currentPlayer) return;
 
-    const rank = clamp(toNumber(payload?.rank ?? currentPlayer.rank, 0), 0, 5);
+    const rank = clamp(toNumber(payload?.rank ?? currentPlayer.rank, 0), 0, 6);
     const trainingLevel = clamp(toNumber(payload?.trainingLevel ?? currentPlayer.trainingLevel, 0), 0, 30);
     const trainingBonus = Math.floor(trainingLevel / 5);
     const selectedSkills = normalizeSelectedSkills(payload?.selectedSkills ?? currentPlayer.selectedSkills).slice(0, rank);
@@ -3300,7 +3301,7 @@ export default function ToolsInteractions({ players = [], initialTool = '', filt
                     const variant = player ? getPlayerType(player) : 'hero';
                     const adjustedOvr = player ? toNumber(starterAdjustedOvrBySlot[slot.id], 0) : 0;
                     const playerRank = player
-                      ? Math.max(0, Math.min(5, toNumber(player.rank ?? player.selectedRank ?? player.rank_level ?? player.rankLevel, 0)))
+                      ? Math.max(0, Math.min(6, toNumber(player.rank ?? player.selectedRank ?? player.rank_level ?? player.rankLevel, 0)))
                       : 0;
                     const dragKey = player ? `slot-${slot.id}` : '';
                     return (
@@ -3509,7 +3510,7 @@ export default function ToolsInteractions({ players = [], initialTool = '', filt
                 const player = playerId ? playersById.get(playerId) : null;
                 const variant = player ? getPlayerType(player) : 'hero';
                 const playerRank = player
-                  ? Math.max(0, Math.min(5, toNumber(player.rank ?? player.selectedRank ?? player.rank_level ?? player.rankLevel, 0)))
+                  ? Math.max(0, Math.min(6, toNumber(player.rank ?? player.selectedRank ?? player.rank_level ?? player.rankLevel, 0)))
                   : 0;
                 const dragKey = player ? `bench-${index}` : '';
                 return (

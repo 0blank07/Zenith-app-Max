@@ -396,7 +396,7 @@ export default function PlayerDetailContent({ initialRecord, initialRank = 0 }) 
                 />
               )}
               <div className="card-ovr-inside" style={{ color: record?.colorRating || '#FFFFFF' }}>
-                {record?.ovr && record.ovr > 0 ? record.ovr : 'N/A'}
+                {record?.ovr && record.ovr > 0 ? record.ovr + selectedRank : 'N/A'}
               </div>
               <div className="card-position-inside" style={{ color: record?.colorPosition || '#FFFFFF' }}>
                 <Num>{record?.position || 'N/A'}</Num>
@@ -456,7 +456,7 @@ export default function PlayerDetailContent({ initialRecord, initialRank = 0 }) 
                 fontWeight: 600
               }}
             >
-              OVR {record?.ovr} {record?.position ? <>• <Num>{record.position}</Num></> : ''} {record?.nation ? `• ${record.nation}` : ''}{' '}
+              OVR {record?.ovr && record.ovr > 0 ? record.ovr + selectedRank : record?.ovr} {record?.position ? <>• <Num>{record.position}</Num></> : ''} {record?.nation ? `• ${record.nation}` : ''}{' '}
               {record?.club ? `• ${record.club}` : ''} {record?.isUntradable ? '• Untradable' : ''}
             </p>
 
@@ -948,8 +948,8 @@ export default function PlayerDetailContent({ initialRecord, initialRank = 0 }) 
                 ) : null}
               </div>
 
-              <div className="rank-cards-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '14px', marginBottom: '16px' }}>
-                {[1, 2, 3, 4, 5].map((rankNum) => {
+              <div className="rank-cards-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(72px, 1fr))', gap: '12px', marginBottom: '16px' }}>
+                {[1, 2, 3, 4, 5, 6].map((rankNum) => {
                   const isSelected = selectedRank === rankNum;
                   const rankColor = RANK_COLORS[rankNum];
 

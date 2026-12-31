@@ -13,7 +13,8 @@ const RANK_OPTIONS = Object.freeze([
   { rank: 2, label: 'Blue', icon: RANK_ICON_URLS[2] },
   { rank: 3, label: 'Purple', icon: RANK_ICON_URLS[3] },
   { rank: 4, label: 'Red', icon: RANK_ICON_URLS[4] },
-  { rank: 5, label: 'Orange', icon: RANK_ICON_URLS[5] }
+  { rank: 5, label: 'Orange', icon: RANK_ICON_URLS[5] },
+  { rank: 6, label: 'Elite', icon: RANK_ICON_URLS[6] }
 ]);
 
 const TRAINING_LEVEL_OPTIONS = Object.freeze([
@@ -203,7 +204,7 @@ function getPlayerType(player) {
 }
 
 function resolveBaseOvr(player) {
-  const normalizedRank = clamp(toNumber(player?.rank, 0), 0, 5);
+  const normalizedRank = clamp(toNumber(player?.rank, 0), 0, 6);
   const normalizedTraining = clamp(toNumber(player?.trainingLevel ?? player?.training_level, 0), 0, 30);
   const fallbackBase = Math.max(0, toNumber(player?.ovr, 0) - normalizedRank);
   return Math.max(0, toNumber(player?.baseOvr ?? player?.base_ovr, fallbackBase));
@@ -568,7 +569,7 @@ export default function SquadPlayerCustomizationModal({ player, onClose, onUpdat
   useEffect(() => {
     if (!player) return;
     lastSyncedCustomizationRef.current = '';
-    const initialRank = clamp(toNumber(player.rank, 0), 0, 5);
+    const initialRank = clamp(toNumber(player.rank, 0), 0, 6);
     const initialTrainingLevel = clamp(toNumber(player.trainingLevel ?? player.training_level, 0), 0, 30);
     const initialSkills = normalizeSelectedSkills(player.selectedSkills);
     const initialSkillAllocations = normalizeSkillAllocationMap(player.skillAllocations ?? player.skill_allocations);
@@ -876,7 +877,7 @@ export default function SquadPlayerCustomizationModal({ player, onClose, onUpdat
 
   const emitUpdate = (nextState) => {
     if (!player?.playerId || typeof onUpdatePlayer !== 'function') return;
-    const nextRank = clamp(toNumber(nextState.rank, 0), 0, 5);
+    const nextRank = clamp(toNumber(nextState.rank, 0), 0, 6);
     const nextTrainingLevel = clamp(toNumber(nextState.trainingLevel, 0), 0, 30);
     const nextTrainingBonus = Math.floor(Math.max(0, nextTrainingLevel) / 5);
     const nextSkills = normalizeSelectedSkills(nextState.selectedSkills).slice(0, nextRank);
@@ -938,7 +939,7 @@ export default function SquadPlayerCustomizationModal({ player, onClose, onUpdat
   ]);
 
   const handleRankSelect = (nextRank) => {
-    const normalizedRank = clamp(toNumber(nextRank, 0), 0, 5);
+    const normalizedRank = clamp(toNumber(nextRank, 0), 0, 6);
     const resetSkills = [];
     // Persist rank immediately so closing the modal right after click can't drop the update.
     lastSyncedCustomizationRef.current = '';

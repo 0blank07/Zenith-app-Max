@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 function normalizeRank(value) {
   const parsed = Number.parseInt(String(value ?? 0), 10);
   if (!Number.isFinite(parsed)) return 0;
-  return Math.min(5, Math.max(0, parsed));
+  return Math.min(6, Math.max(0, parsed));
 }
 
 function normalizeTraining(value) {
@@ -36,7 +36,7 @@ export default function RankTrainingSimulator({ baseOvr = 0, initialRank = 0 }) 
         <input
           type="range"
           min="0"
-          max="5"
+          max="6"
           step="1"
           value={targetRank}
           onChange={(event) => setTargetRank(normalizeRank(event.target.value))}

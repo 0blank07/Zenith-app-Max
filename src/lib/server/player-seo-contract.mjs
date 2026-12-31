@@ -1098,19 +1098,30 @@ export function buildPlayerSeoMetadata(playerRecord, options = {}) {
 }
 
 export async function fetchPlayerStableRecord(playerId, options = {}) {
-  const rank = options.rank ?? 0;
+  const requestedRank = Math.max(0, toInteger(options.rank ?? 0, 0));
+  // Rank 6 (Elite) does not have dedicated rows in player_stats; fall back to rank 0 base stats
+  // while preserving the requested rank on the normalized record.
+  const dbRank = requestedRank > 5 ? 0 : requestedRank;
   const dbPool = getPlayerSlugResolverPool();
   try {
-    const dbResult = await dbPool.query('SELECT * FROM player_stats WHERE player_id::text = $1 AND rank = $2', [String(playerId), rank]);
+    const dbResult = await dbPool.query('SELECT * FROM player_stats WHERE player_id::text = $1 AND rank = $2', [String(playerId), dbRank]);
     if (dbResult.rows.length > 0) {
-      return normalizePlayerStableRecord(dbResult.rows[0], playerId);
+      const normalized = normalizePlayerStableRecord(dbResult.rows[0], playerId);
+      if (requestedRank !== dbRank) {
+        normalized.rank = requestedRank;
+      }
+      return normalized;
     }
   } catch (e) { }
   const baseUrl = (options.baseUrl || DEFAULT_API_BASE_URL).replace(/\/+$/, '');
-  const endpoint = baseUrl + '/players/' + encodeURIComponent(playerId) + '?rank=' + encodeURIComponent(rank);
+  const endpoint = baseUrl + '/players/' + encodeURIComponent(playerId) + '?rank=' + encodeURIComponent(dbRank);
   try {
     const payload = await fetchApiJson(endpoint, options);
-    return normalizePlayerStableRecord(normalizeApiPayload(payload), playerId);
+    const normalized = normalizePlayerStableRecord(normalizeApiPayload(payload), playerId);
+    if (requestedRank !== dbRank) {
+      normalized.rank = requestedRank;
+    }
+    return normalized;
   } catch (e) {
     throw e;
   }

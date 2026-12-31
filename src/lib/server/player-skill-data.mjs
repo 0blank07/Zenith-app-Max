@@ -42,7 +42,10 @@ function getPlayerSkillDataPool() {
 export async function fetchPlayerAvailableSkills(playerId, options = {}) {
   const pool = getPlayerSkillDataPool();
   const normalizedPlayerId = toText(playerId);
-  const normalizedRank = Math.max(0, toInteger(options.rank, 0));
+  const normalizedRank = Math.min(6, Math.max(0, toInteger(options.rank, 0)));
+  // player_available_skills currently stores rows for ranks 0..5; rank 6 (Elite) reuses rank 5's
+  // skill tree while granting 6 skill points.
+  const dbRank = Math.min(5, normalizedRank);
 
   const result = await pool.query(
     `
@@ -62,7 +65,7 @@ export async function fetchPlayerAvailableSkills(playerId, options = {}) {
       WHERE pas.player_id::text = $1 AND pas.rank = $2 AND pas.training_level = 0
       ORDER BY pas.skill_id
     `,
-    [normalizedPlayerId, normalizedRank]
+    [normalizedPlayerId, dbRank]
   );
 
   return {
