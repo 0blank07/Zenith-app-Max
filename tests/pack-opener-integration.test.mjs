@@ -6,7 +6,11 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
-import { buildCardIdentityKey } from '../src/lib/pack-opener/constants.mjs';
+import {
+  buildCardIdentityKey,
+  parseSourceEventNames,
+  formatSourceEventNames
+} from '../src/lib/pack-opener/constants.mjs';
 import {
   listSourcePlayerEvents,
   loadSourceEventPlayers,
@@ -140,10 +144,13 @@ function createFakePlayerPool(rows) {
         return { rows: out, rowCount: out.length };
       }
 
-      if (normalized.includes('WHERE rank = 0 AND event = $1')) {
-        const ev = params[0];
+      if (
+        normalized.includes('WHERE rank = 0 AND event = $1')
+        || normalized.includes('WHERE rank = 0 AND event = ANY($1::text[])')
+      ) {
+        const eventSet = new Set(Array.isArray(params[0]) ? params[0] : [params[0]]);
         const out = rows
-          .filter((r) => Number(r.rank) === 0 && r.event === ev)
+          .filter((r) => Number(r.rank) === 0 && eventSet.has(r.event))
           .sort((a, b) => {
             if (b.ovr !== a.ovr) return b.ovr - a.ovr;
             const ad = a.date_added ? Date.parse(a.date_added) : -Infinity;
@@ -1168,6 +1175,78 @@ describe('source-events loader (fake playerPool)', () => {
     assert.deepEqual(result.earlierDraftMap.p1, ['A']);
     assert.equal(result.players.length, 2);
     assert.equal(result.players.every((p) => p.missingArtwork === true), true);
+  });
+
+  test('parseSourceEventNames and formatSourceEventNames preserve single names, commas, and dedupe', () => {
+    assert.equal(formatSourceEventNames([]), null);
+    assert.deepEqual(parseSourceEventNames(null), []);
+    assert.equal(formatSourceEventNames(['Winter Wonders 27, Part 1']), 'Winter Wonders 27, Part 1');
+    assert.deepEqual(
+      parseSourceEventNames('Winter Wonders 27 Premium Player | Winter Wonders 27 Player | Winter Wonders 27 Premium Player'),
+      ['Winter Wonders 27 Premium Player', 'Winter Wonders 27 Player']
+    );
+    assert.equal(
+      formatSourceEventNames([
+        'Winter Wonders 27 Premium Player',
+        'Winter Wonders 27 Player',
+        'Winter Wonders 27 Premium Player'
+      ]),
+      'Winter Wonders 27 Premium Player | Winter Wonders 27 Player'
+    );
+    assert.deepEqual(
+      parseSourceEventNames(['Event, With Comma', 'Event, With Comma', 'Second | Literal']),
+      ['Event, With Comma', 'Second | Literal']
+    );
+  });
+
+  test('loadSourceEventPlayers merges multiple sub-events, deduplicates playerIds, and excludes earlier drafts', async () => {
+    const playerPool = createFakePlayerPool([
+      makePlayerRow({ player_id: 'p1', name: 'Shared Card', ovr: 120, event: 'Winter Wonders 27 Premium Player', is_untradable: true }),
+      makePlayerRow({ player_id: 'p1', name: 'Shared Card', ovr: 120, event: 'Winter Wonders 27 Player', is_untradable: false }),
+      makePlayerRow({ player_id: 'p2', name: 'Hero Card', ovr: 118, event: 'Winter Wonders 27 Premium Hero Player' }),
+      makePlayerRow({ player_id: 'p3', name: 'Icon Card', ovr: 119, event: 'Winter Wonders 27 Premium Icon Player' }),
+      makePlayerRow({ player_id: 'p4', name: 'Classic Card', ovr: 115, event: 'Winter Wonders 27 Premium Classic Player', rank: 0 }),
+      makePlayerRow({ player_id: 'p5', name: 'Unselected', ovr: 117, event: 'Other Event' }),
+      makePlayerRow({ player_id: 'p6', name: 'Ranked Skip', ovr: 116, event: 'Winter Wonders 27 Player', rank: 1 })
+    ]);
+    const db = createFakeBlogDb();
+    const adminId = '00000000-0000-4000-8000-000000009999';
+
+    await createPackEventWithRevision(
+      {
+        payload: makeStandardEventPayload({
+          poolAssignments: {
+            A: [makePlayerRow({ player_id: 'p3', ovr: 119, event: 'Winter Wonders 27 Premium Icon Player' })],
+            B: [makePlayerRow({ player_id: 'b1', ovr: 115, event: 'Winter Wonders 27 Player' })],
+            C: [makePlayerRow({ player_id: 'c1', ovr: 108, event: 'Winter Wonders 27 Player' })]
+          }
+        }),
+        userId: adminId,
+        now: NOW
+      },
+      { withTransaction: db.withTransaction, query: db.query }
+    );
+
+    const result = await loadSourceEventPlayers(
+      {
+        events: [
+          'Winter Wonders 27 Premium Player',
+          'Winter Wonders 27 Player',
+          'Winter Wonders 27 Premium Hero Player',
+          'Winter Wonders 27 Premium Icon Player',
+          'Winter Wonders 27 Premium Classic Player'
+        ],
+        eventSeriesKey: 'winter-wonders',
+        draftLetter: 'B'
+      },
+      { playerPool, query: db.query }
+    );
+
+    assert.deepEqual(result.players.map((p) => p.playerId), ['p1', 'p2', 'p4']);
+    const sharedCard = result.players.find((p) => p.playerId === 'p1');
+    assert.equal(sharedCard.isUntradable, false);
+    assert.deepEqual(result.excludedEarlierCards.map((p) => p.playerId), ['p3']);
+    assert.deepEqual(result.earlierDraftMap.p3, ['A']);
   });
 
   test('loadTopRankedPlayers returns deduped valid-artwork cards ordered by ovr DESC, date_added DESC, player_id ASC', async () => {

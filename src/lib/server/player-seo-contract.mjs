@@ -116,6 +116,8 @@ export const PLAYER_STABLE_RECORD_FIELDS = Object.freeze([
   'dateAdded',
   'traits',
   'skills',
+  'shardsBuy',
+  'shardsSell',
   'attributes'
 ]);
 
@@ -795,6 +797,8 @@ export function normalizePlayerStableRecord(rawPlayer, fallbackPlayerId) {
   const traits = normalizeDelimitedList(firstDefined([source.traits_name], []));
   const skills = normalizeDelimitedList(firstDefined([source.skills_name], []));
   const price = toNullableInteger(firstDefined([source.price, source.latest_price, source.market_price], null));
+  const shardsBuy = toNullableInteger(firstDefined([source.shards_buy, source.shardsBuy], null));
+  const shardsSell = toNullableInteger(firstDefined([source.shards_sell, source.shardsSell], null));
   const attributes = extractAttributes(source);
 
     const record = {
@@ -836,6 +840,8 @@ export function normalizePlayerStableRecord(rawPlayer, fallbackPlayerId) {
     traitImages,
     skillImages,
     price,
+    shardsBuy: shardsBuy !== null && shardsBuy > 0 ? shardsBuy : null,
+    shardsSell: shardsSell !== null && shardsSell > 0 ? shardsSell : null,
     attributes
   };
 

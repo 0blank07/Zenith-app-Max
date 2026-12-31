@@ -129,3 +129,33 @@ export function buildCardIdentityKey(card) {
   if (!name || !(ovr > 0)) return '';
   return `${name}|${ovr}|${event}`;
 }
+
+export const SOURCE_EVENT_DELIMITER = ' | ';
+
+/**
+ * Parse one or more player_stats event names from either an array (repeated query params)
+ * or a serialized `source_player_event` string joined with SOURCE_EVENT_DELIMITER.
+ */
+export function parseSourceEventNames(input) {
+  const rawList = Array.isArray(input)
+    ? input
+    : (typeof input === 'string' ? input.split('|') : []);
+  const seen = new Set();
+  const out = [];
+  for (const item of rawList) {
+    const trimmed = normalizeText(item);
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    out.push(trimmed);
+  }
+  return out;
+}
+
+/**
+ * Serialize selected source event names for storage in pack_events.source_player_event.
+ */
+export function formatSourceEventNames(events) {
+  const list = parseSourceEventNames(events);
+  if (list.length === 0) return null;
+  return list.join(SOURCE_EVENT_DELIMITER);
+}

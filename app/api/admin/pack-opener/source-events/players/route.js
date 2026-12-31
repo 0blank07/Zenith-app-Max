@@ -15,15 +15,26 @@ export async function GET(request) {
     if (auth.response) return auth.response;
 
     const searchParams = getSearchParams(request);
-    const event = (searchParams.get('event') || '').trim();
-    if (!event) {
-      return jsonError(400, 'INVALID_EVENT', 'event query parameter is required.');
+    const eventNames = Array.from(
+      new Set(
+        searchParams
+          .getAll('event')
+          .map((value) => String(value || '').trim())
+          .filter(Boolean)
+      )
+    );
+    if (eventNames.length === 0) {
+      return jsonError(400, 'INVALID_EVENT', 'At least one event query parameter is required.');
     }
 
     const eventSeriesKey = (searchParams.get('eventSeriesKey') || '').trim();
     const draftLetter = (searchParams.get('draftLetter') || '').trim();
 
-    const data = await loadSourceEventPlayers({ event, eventSeriesKey, draftLetter });
+    const data = await loadSourceEventPlayers({
+      events: eventNames,
+      eventSeriesKey,
+      draftLetter
+    });
     return jsonOk(data);
   } catch (err) {
     return handlePackOpenerError(err, 'GET /admin/source-events/players');

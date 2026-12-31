@@ -8,3 +8,4 @@ export const RANK_ICON_URLS = Object.freeze({
 
 export const UNTRADABLE_PRICE_FLAG_URL = 'https://images.zenithfcm.com/common_23_noauction.png';
 export const UNTRADABLE_CARD_BADGE_URL = 'https://images.zenithfcm.com/untradable-flag-player-card.png';
+export const SHARDS_ICON_URL = 'https://images.zenithfcm.com/shards-icon.png';

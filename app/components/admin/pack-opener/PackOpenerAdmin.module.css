@@ -59,6 +59,48 @@
   min-width: 140px;
 }
 
+.searchControlCompact {
+  display: grid;
+  gap: 6px;
+  margin-left: auto;
+  min-width: 220px;
+  flex: 1 1 220px;
+  max-width: 340px;
+}
+
+.searchInputWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.searchInputWrap .input {
+  padding-right: 32px;
+}
+
+.searchClearBtn {
+  position: absolute;
+  right: 8px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  color: #e2e8f0;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.searchClearBtn:hover {
+  background: rgba(248, 113, 113, 0.38);
+  color: #ffffff;
+}
+
 .filterBar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 200px;
@@ -456,6 +498,99 @@
   white-space: nowrap;
 }
 
+.comboboxHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 8px 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+.comboboxActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.comboboxOptionSelected {
+  background: rgba(20, 184, 166, 0.12);
+  color: #f8fafc;
+}
+
+.comboboxOptionLeft {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.comboboxCheckbox {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: rgba(15, 23, 42, 0.9);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  color: #04111d;
+  flex-shrink: 0;
+}
+
+.comboboxCheckboxChecked {
+  border-color: #2dd4bf;
+  background: #2dd4bf;
+}
+
+.sourceChipList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.sourceChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(45, 212, 191, 0.36);
+  background: rgba(20, 184, 166, 0.14);
+  color: #ccfbf1;
+  font-size: 12px;
+  font-weight: 600;
+  max-width: 100%;
+}
+
+.sourceChipRemove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.55);
+  color: #ccfbf1;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sourceChipRemove:hover {
+  background: rgba(248, 113, 113, 0.38);
+  color: #ffffff;
+}
+
 .draftSelector {
   display: flex;
   flex-wrap: wrap;
@@ -738,5 +873,11 @@
 
   .panel {
     padding: 16px;
+  }
+
+  .searchControlCompact {
+    margin-left: 0;
+    max-width: none;
+    width: 100%;
   }
 }

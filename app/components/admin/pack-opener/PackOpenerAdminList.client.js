@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { getSourceBadgeMeta } from '../../../../src/lib/pack-opener/constants.mjs';
+import { getSourceBadgeMeta, parseSourceEventNames } from '../../../../src/lib/pack-opener/constants.mjs';
 import styles from './PackOpenerAdmin.module.css';
 
 const STATUS_OPTIONS = Object.freeze([
@@ -378,9 +378,20 @@ export default function PackOpenerAdminList({ initialEvents = [], isAdmin = fals
                         <div className={styles.metaRow}>
                           <span className={styles.sourceBadge}>{sourceMeta.label}</span>
                           {revNumber ? <span className={styles.badge}>Rev v{revNumber}</span> : null}
-                          {ev.sourcePlayerEvent ? (
-                            <span className={styles.badge}>Source: {ev.sourcePlayerEvent}</span>
-                          ) : null}
+                          {ev.sourcePlayerEvent ? (() => {
+                            const sourceNames = parseSourceEventNames(ev.sourcePlayerEvent);
+                            const label = sourceNames.length > 1
+                              ? `Source: ${sourceNames[0]} +${sourceNames.length - 1} more`
+                              : `Source: ${sourceNames[0] || ev.sourcePlayerEvent}`;
+                            return (
+                              <span
+                                className={styles.badge}
+                                title={sourceNames.join(', ')}
+                              >
+                                {label}
+                              </span>
+                            );
+                          })() : null}
                         </div>
                       </td>
 

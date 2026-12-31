@@ -5,6 +5,7 @@ import Num from './Num';
 import AnimatedRankIcon from './AnimatedRankIcon.client';
 import PlayerDetailInteractions from './PlayerDetailInteractions.client';
 import PlayerMarketValue from './PlayerMarketValue.client';
+import { SHARDS_ICON_URL } from './image-asset-urls';
 import PlayerRefreshTimePanel from './PlayerRefreshTimePanel.client';
 import PlayerSkillsAbilitiesSection from './PlayerSkillsAbilitiesSection.client';
 import PlayerPlaystylesSection from './PlayerPlaystylesSection.client';
@@ -576,6 +577,163 @@ export default function PlayerDetailContent({ initialRecord, initialRank = 0 }) 
                     <PlayerMarketValue isUntradable={false} />
                   </>
                 )}
+              </div>
+            </div>
+
+            <div
+              aria-label="Star Signings Price"
+              style={{
+                background: 'rgba(14, 19, 29, 0.92)',
+                border: '1px solid rgba(255,255,255,0.06)',
+                borderRadius: '14px',
+                padding: '16px 18px',
+                marginTop: '12px'
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '12px',
+                  marginBottom: '12px'
+                }}
+              >
+                <span
+                  style={{
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    letterSpacing: '0.08em',
+                    textTransform: 'uppercase',
+                    color: '#8b93a7',
+                    whiteSpace: 'nowrap'
+                  }}
+                >
+                  Star Signings Price
+                </span>
+                <span
+                  aria-hidden="true"
+                  style={{
+                    flex: 1,
+                    height: '1px',
+                    background: 'linear-gradient(90deg, rgba(139,147,167,0.28) 0%, rgba(139,147,167,0.04) 100%)'
+                  }}
+                />
+              </div>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                  gap: '10px'
+                }}
+              >
+                <div
+                  style={{
+                    background: '#181e2c',
+                    border: '1px solid rgba(167, 139, 250, 0.14)',
+                    borderRadius: '10px',
+                    padding: '11px 14px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '6px'
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: '11px',
+                      fontWeight: 800,
+                      letterSpacing: '0.06em',
+                      textTransform: 'uppercase',
+                      color: '#a78bfa'
+                    }}
+                  >
+                    Buy
+                  </span>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      fontSize: '18px',
+                      fontWeight: 800,
+                      color: '#f1f5f9',
+                      fontVariantNumeric: 'tabular-nums'
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: '26px',
+                        height: '26px',
+                        borderRadius: '7px',
+                        background: '#0c1019',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0
+                      }}
+                    >
+                      <img src={SHARDS_ICON_URL} alt="Shards" width={18} height={18} loading="lazy" decoding="async" />
+                    </span>
+                    <span>
+                      {Number.isFinite(Number(record?.shardsBuy)) && Number(record.shardsBuy) > 0
+                        ? Number(record.shardsBuy).toLocaleString('en-US')
+                        : '-'}
+                    </span>
+                  </div>
+                </div>
+                <div
+                  style={{
+                    background: '#161f2e',
+                    border: '1px solid rgba(96, 165, 250, 0.14)',
+                    borderRadius: '10px',
+                    padding: '11px 14px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '6px'
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: '11px',
+                      fontWeight: 800,
+                      letterSpacing: '0.06em',
+                      textTransform: 'uppercase',
+                      color: '#60a5fa'
+                    }}
+                  >
+                    Sell
+                  </span>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      fontSize: '18px',
+                      fontWeight: 800,
+                      color: '#f1f5f9',
+                      fontVariantNumeric: 'tabular-nums'
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: '26px',
+                        height: '26px',
+                        borderRadius: '7px',
+                        background: '#0c1019',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0
+                      }}
+                    >
+                      <img src={SHARDS_ICON_URL} alt="Shards" width={18} height={18} loading="lazy" decoding="async" />
+                    </span>
+                    <span>
+                      {Number.isFinite(Number(record?.shardsSell)) && Number(record.shardsSell) > 0
+                        ? Number(record.shardsSell).toLocaleString('en-US')
+                        : '-'}
+                    </span>
+                  </div>
+                </div>
               </div>
             </div>
           </div>

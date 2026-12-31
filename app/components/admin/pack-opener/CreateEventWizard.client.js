@@ -8,13 +8,16 @@ import {
   DEFAULT_PROBS_PPM,
   DEFAULT_GUARANTEE_A,
   DEFAULT_GUARANTEE_B,
-  getSourceBadgeMeta
+  getSourceBadgeMeta,
+  parseSourceEventNames,
+  formatSourceEventNames
 } from '../../../../src/lib/pack-opener/constants.mjs';
 import {
   computeOvrWeightsPpm,
   normalizeRelativeWeightsToPpm,
   computePoolOddsBreakdown
 } from '../../../../src/lib/pack-opener/odds.mjs';
+import { normalizeSearchText } from '../../search-normalization';
 import styles from './PackOpenerAdmin.module.css';
 
 const POOLS = Object.freeze(['A', 'B', 'C']);
@@ -356,8 +359,13 @@ export default function CreateEventWizard({
   const [packImageUrl, setPackImageUrl] = useState(initialEvent?.packImageUrl || '');
   const [pityMigrationPolicy, setPityMigrationPolicy] = useState('preserve_clamped');
 
-  const [sourceEventQuery, setSourceEventQuery] = useState(initialEvent?.sourcePlayerEvent || '');
-  const [selectedSourceEvent, setSelectedSourceEvent] = useState(initialEvent?.sourcePlayerEvent || '');
+  const initialSourceEvents = useMemo(
+    () => parseSourceEventNames(initialEvent?.sourcePlayerEvent),
+    [initialEvent?.sourcePlayerEvent]
+  );
+
+  const [sourceEventQuery, setSourceEventQuery] = useState('');
+  const [selectedSourceEvents, setSelectedSourceEvents] = useState(initialSourceEvents);
   const [sourceEventOptions, setSourceEventOptions] = useState([]);
   const [sourceDropdownOpen, setSourceDropdownOpen] = useState(false);
   const [sourceHighlightIdx, setSourceHighlightIdx] = useState(0);
@@ -375,6 +383,7 @@ export default function CreateEventWizard({
   const [poolAMinOvr, setPoolAMinOvr] = useState(String(initialCutoffs.poolA));
   const [poolBMinOvr, setPoolBMinOvr] = useState(String(initialCutoffs.poolB));
   const [poolFilter, setPoolFilter] = useState('ALL');
+  const [playerSearchQuery, setPlayerSearchQuery] = useState('');
 
   const [probAPct, setProbAPct] = useState(ppmToPctString(initialRev?.probAPpm ?? DEFAULT_PROBS_PPM.A));
   const [probBPct, setProbBPct] = useState(ppmToPctString(initialRev?.probBPpm ?? DEFAULT_PROBS_PPM.B));
@@ -398,7 +407,7 @@ export default function CreateEventWizard({
   const rowSeqRef = useRef(0);
   const rowsRef = useRef(rows);
   const lastCheckedRef = useRef({
-    eventName: initialEvent?.sourcePlayerEvent || '',
+    eventKey: formatSourceEventNames(initialSourceEvents) || '',
     seriesKey: initialEvent?.eventSeriesKey || '',
     draftLetter: initialEvent?.draftLetter || 'A'
   });
@@ -478,16 +487,43 @@ export default function CreateEventWizard({
     if (playersAbortRef.current) playersAbortRef.current.abort();
   }, []);
 
-  const loadPlayersForEvent = useCallback(async ({
-    eventName,
+  const selectedSourceEventSet = useMemo(
+    () => new Set(selectedSourceEvents),
+    [selectedSourceEvents]
+  );
+
+  const loadPlayersForEvents = useCallback(async ({
+    eventNames,
     seriesKeyValue,
     draftLetterValue,
     replaceRows = true
   }) => {
-    const trimmedEvent = String(eventName || '').trim();
-    if (!trimmedEvent) return;
+    const normalizedEvents = parseSourceEventNames(eventNames);
+    const eventKey = formatSourceEventNames(normalizedEvents) || '';
     const trimmedSeries = String(seriesKeyValue || '').trim();
     const trimmedDraft = String(draftLetterValue || '').trim();
+
+    if (normalizedEvents.length === 0) {
+      if (playersAbortRef.current) {
+        playersAbortRef.current.abort();
+        playersAbortRef.current = null;
+      }
+      lastCheckedRef.current = {
+        eventKey: '',
+        seriesKey: trimmedSeries,
+        draftLetter: trimmedDraft
+      };
+      setPlayersLoading(false);
+      setSourceError('');
+      setEarlierDraftMap({});
+      if (replaceRows) {
+        setExcludedEarlierCards([]);
+        setRows([]);
+        setManuallyExcludedRows([]);
+      }
+      return;
+    }
+
     const previousChecked = lastCheckedRef.current;
 
     if (playersAbortRef.current) playersAbortRef.current.abort();
@@ -495,7 +531,7 @@ export default function CreateEventWizard({
     playersAbortRef.current = controller;
     // Record the active request key before awaiting so the auto-recheck effect never aborts an in-flight load.
     lastCheckedRef.current = {
-      eventName: trimmedEvent,
+      eventKey,
       seriesKey: trimmedSeries,
       draftLetter: trimmedDraft
     };
@@ -503,7 +539,10 @@ export default function CreateEventWizard({
     setSourceError('');
 
     try {
-      const params = new URLSearchParams({ event: trimmedEvent });
+      const params = new URLSearchParams();
+      for (const evName of normalizedEvents) {
+        params.append('event', evName);
+      }
       if (trimmedSeries) {
         params.set('eventSeriesKey', trimmedSeries);
       }
@@ -519,7 +558,7 @@ export default function CreateEventWizard({
       if (!res.ok) {
         if (playersAbortRef.current === controller) {
           lastCheckedRef.current = previousChecked;
-          setSourceError(data?.error || 'Failed to load players for selected event.');
+          setSourceError(data?.error || 'Failed to load players for selected event(s).');
         }
         return;
       }
@@ -577,36 +616,77 @@ export default function CreateEventWizard({
   }, [nextRowId]);
 
   useEffect(() => {
-    if (isEdit || !selectedSourceEvent) return undefined;
-    const trimmedEvent = String(selectedSourceEvent).trim();
+    if (isEdit || selectedSourceEvents.length === 0) return undefined;
+    const eventKey = formatSourceEventNames(selectedSourceEvents) || '';
     const effectiveSeries = (eventSeriesKey || slug).trim();
     const trimmedDraft = String(draftLetter || '').trim();
     if (
-      lastCheckedRef.current.eventName === trimmedEvent
+      lastCheckedRef.current.eventKey === eventKey
       && lastCheckedRef.current.seriesKey === effectiveSeries
       && lastCheckedRef.current.draftLetter === trimmedDraft
     ) {
       return undefined;
     }
     const timer = setTimeout(() => {
-      loadPlayersForEvent({
-        eventName: trimmedEvent,
+      loadPlayersForEvents({
+        eventNames: selectedSourceEvents,
         seriesKeyValue: effectiveSeries,
         draftLetterValue: trimmedDraft,
         replaceRows: false
       });
     }, 350);
     return () => clearTimeout(timer);
-  }, [isEdit, selectedSourceEvent, eventSeriesKey, slug, draftLetter, loadPlayersForEvent]);
+  }, [isEdit, selectedSourceEvents, eventSeriesKey, slug, draftLetter, loadPlayersForEvents]);
 
-  const handleSelectSourceEvent = (eventItem) => {
+  const handleToggleSourceEvent = (eventItem) => {
     if (isEdit) return;
-    const eventName = eventItem.event;
-    setSelectedSourceEvent(eventName);
-    setSourceEventQuery(eventName);
-    setSourceDropdownOpen(false);
-    loadPlayersForEvent({
-      eventName,
+    const eventName = String(eventItem?.event || '').trim();
+    if (!eventName) return;
+    const nextEvents = selectedSourceEvents.includes(eventName)
+      ? selectedSourceEvents.filter((item) => item !== eventName)
+      : [...selectedSourceEvents, eventName];
+    setSelectedSourceEvents(nextEvents);
+    loadPlayersForEvents({
+      eventNames: nextEvents,
+      seriesKeyValue: eventSeriesKey || slug,
+      draftLetterValue: draftLetter,
+      replaceRows: true
+    });
+  };
+
+  const handleSelectAllShownSourceEvents = () => {
+    if (isEdit || sourceEventOptions.length === 0) return;
+    const merged = parseSourceEventNames([
+      ...selectedSourceEvents,
+      ...sourceEventOptions.map((item) => item.event)
+    ]);
+    if (merged.length === selectedSourceEvents.length) return;
+    setSelectedSourceEvents(merged);
+    loadPlayersForEvents({
+      eventNames: merged,
+      seriesKeyValue: eventSeriesKey || slug,
+      draftLetterValue: draftLetter,
+      replaceRows: true
+    });
+  };
+
+  const handleRemoveSourceEvent = (eventName) => {
+    if (isEdit) return;
+    const nextEvents = selectedSourceEvents.filter((item) => item !== eventName);
+    setSelectedSourceEvents(nextEvents);
+    loadPlayersForEvents({
+      eventNames: nextEvents,
+      seriesKeyValue: eventSeriesKey || slug,
+      draftLetterValue: draftLetter,
+      replaceRows: true
+    });
+  };
+
+  const handleClearSourceEvents = () => {
+    if (isEdit) return;
+    setSelectedSourceEvents([]);
+    loadPlayersForEvents({
+      eventNames: [],
       seriesKeyValue: eventSeriesKey || slug,
       draftLetterValue: draftLetter,
       replaceRows: true
@@ -615,9 +695,9 @@ export default function CreateEventWizard({
 
   const handleDraftChange = (nextDraft) => {
     setDraftLetter(nextDraft);
-    if (!isEdit && selectedSourceEvent) {
-      loadPlayersForEvent({
-        eventName: selectedSourceEvent,
+    if (!isEdit && selectedSourceEvents.length > 0) {
+      loadPlayersForEvents({
+        eventNames: selectedSourceEvents,
         seriesKeyValue: eventSeriesKey || slug,
         draftLetterValue: nextDraft,
         replaceRows: true
@@ -626,9 +706,9 @@ export default function CreateEventWizard({
   };
 
   const handleRefreshEarlierDraftCheck = () => {
-    if (!selectedSourceEvent) return;
-    loadPlayersForEvent({
-      eventName: selectedSourceEvent,
+    if (selectedSourceEvents.length === 0) return;
+    loadPlayersForEvents({
+      eventNames: selectedSourceEvents,
       seriesKeyValue: eventSeriesKey || slug,
       draftLetterValue: draftLetter,
       replaceRows: false
@@ -636,17 +716,17 @@ export default function CreateEventWizard({
   };
 
   const handleReloadSourcePlayers = () => {
-    if (!selectedSourceEvent) return;
+    if (selectedSourceEvents.length === 0) return;
     if (
       isEdit
       && rows.length > 0
       && typeof window !== 'undefined'
-      && !window.confirm('Reloading cards from the source event will replace your current Pool A/B/C assignments and manual weights. Continue?')
+      && !window.confirm('Reloading cards from the source event(s) will replace your current Pool A/B/C assignments and manual weights. Continue?')
     ) {
       return;
     }
-    loadPlayersForEvent({
-      eventName: selectedSourceEvent,
+    loadPlayersForEvents({
+      eventNames: selectedSourceEvents,
       seriesKeyValue: eventSeriesKey || slug,
       draftLetterValue: draftLetter,
       replaceRows: true
@@ -668,7 +748,7 @@ export default function CreateEventWizard({
       setSourceHighlightIdx((idx) => Math.max(0, idx - 1));
     } else if (event.key === 'Enter' && sourceEventOptions[sourceHighlightIdx]) {
       event.preventDefault();
-      handleSelectSourceEvent(sourceEventOptions[sourceHighlightIdx]);
+      handleToggleSourceEvent(sourceEventOptions[sourceHighlightIdx]);
     } else if (event.key === 'Escape') {
       setSourceDropdownOpen(false);
     }
@@ -999,7 +1079,17 @@ export default function CreateEventWizard({
   }, [previewBreakdown]);
 
   const filteredTableRows = useMemo(() => {
-    const subset = poolFilter === 'ALL' ? rows : rows.filter((r) => r.pool === poolFilter);
+    const query = normalizeSearchText(playerSearchQuery);
+    const subset = rows.filter((r) => {
+      if (poolFilter !== 'ALL' && r.pool !== poolFilter) return false;
+      if (!query) return true;
+      const haystack = normalizeSearchText(
+        [r.name, r.playerId, r.position, r.alternatePosition, r.ovr, r.eventName]
+          .filter(Boolean)
+          .join(' ')
+      );
+      return haystack.includes(query);
+    });
     return [...subset].sort((a, b) => {
       const poolOrder = { A: 0, B: 1, C: 2 };
       const diffPool = (poolOrder[a.pool] ?? 9) - (poolOrder[b.pool] ?? 9);
@@ -1007,7 +1097,7 @@ export default function CreateEventWizard({
       if (b.ovr !== a.ovr) return b.ovr - a.ovr;
       return compareAscii(a.name, b.name);
     });
-  }, [rows, poolFilter]);
+  }, [rows, poolFilter, playerSearchQuery]);
 
   const maxOvrCount = useMemo(
     () => rows.filter((r) => r.isMaxOvr).length,
@@ -1100,7 +1190,7 @@ export default function CreateEventWizard({
         const body = {
           slug: slug.trim().toLowerCase(),
           name: name.trim(),
-          sourcePlayerEvent: selectedSourceEvent || null,
+          sourcePlayerEvent: formatSourceEventNames(selectedSourceEvents),
           eventSeriesKey: eventSeriesKey.trim(),
           draftLetter,
           draftType: 'standard',
@@ -1197,7 +1287,7 @@ export default function CreateEventWizard({
           <div>
             <h2 className={styles.panelTitle}>1. Event Details & Source Cards</h2>
             <p className={styles.panelSubtitle}>
-              Name the Pack Opener event, select a source event from <code>player_stats</code> (<code>rank = 0</code>), and pick its draft slot.
+              Name the Pack Opener event, select one or more source events from <code>player_stats</code> (<code>rank = 0</code>), and pick its draft slot.
             </p>
           </div>
         </div>
@@ -1258,7 +1348,7 @@ export default function CreateEventWizard({
                 placeholder="e.g. toty-26"
                 className={styles.input}
               />
-              {!isEdit && selectedSourceEvent ? (
+              {!isEdit && selectedSourceEvents.length > 0 ? (
                 <button
                   type="button"
                   className={styles.buttonSecondary}
@@ -1276,7 +1366,7 @@ export default function CreateEventWizard({
 
           <div className={`${styles.field} ${styles.fieldWide}`} ref={comboboxRef}>
             <label htmlFor="source-event-combobox" className={styles.label}>
-              Source Event (<code>player_stats.event</code> · <code>rank = 0</code> counts)
+              Source Events (<code>player_stats.event</code> · select one or more · <code>rank = 0</code> counts)
             </label>
             <div className={styles.combobox}>
               <div style={{ display: 'flex', gap: 8 }}>
@@ -1298,10 +1388,10 @@ export default function CreateEventWizard({
                     setSourceDropdownOpen(true);
                   }}
                   onKeyDown={handleComboboxKeyDown}
-                  placeholder="Search existing player_stats events..."
+                  placeholder={isEdit ? 'Locked to source event(s) below' : 'Search player_stats events and check all sub-events to merge...'}
                   className={styles.input}
                 />
-                {selectedSourceEvent ? (
+                {selectedSourceEvents.length > 0 ? (
                   <button
                     type="button"
                     className={styles.buttonSecondary}
@@ -1317,8 +1407,53 @@ export default function CreateEventWizard({
                 <div
                   id="source-event-listbox"
                   role="listbox"
+                  aria-multiselectable="true"
                   className={styles.comboboxDropdown}
                 >
+                  {sourceEventOptions.length > 0 || selectedSourceEvents.length > 0 ? (
+                    <div className={styles.comboboxHeader}>
+                      <span className={styles.hint}>
+                        {selectedSourceEvents.length} selected
+                      </span>
+                      <div className={styles.comboboxActions}>
+                        {sourceEventOptions.length > 0 ? (
+                          <button
+                            type="button"
+                            className={`${styles.buttonSecondary} ${styles.buttonSmall}`}
+                            disabled={sourceEventOptions.every((opt) => selectedSourceEventSet.has(opt.event))}
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              handleSelectAllShownSourceEvents();
+                            }}
+                          >
+                            Select all shown
+                          </button>
+                        ) : null}
+                        {selectedSourceEvents.length > 0 ? (
+                          <button
+                            type="button"
+                            className={`${styles.buttonSecondary} ${styles.buttonSmall}`}
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              handleClearSourceEvents();
+                            }}
+                          >
+                            Clear
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          className={`${styles.buttonPrimary} ${styles.buttonSmall}`}
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            setSourceDropdownOpen(false);
+                          }}
+                        >
+                          Done
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
                   {sourceLoading ? (
                     <div className={styles.hint} style={{ padding: '10px 12px' }}>
                       Searching events...
@@ -1328,39 +1463,73 @@ export default function CreateEventWizard({
                       No matching rank=0 events found.
                     </div>
                   ) : (
-                    sourceEventOptions.map((item, idx) => (
-                      <button
-                        key={item.event}
-                        type="button"
-                        role="option"
-                        aria-selected={idx === sourceHighlightIdx}
-                        className={`${styles.comboboxOption} ${idx === sourceHighlightIdx ? styles.comboboxOptionActive : ''}`.trim()}
-                        onMouseDown={(e) => {
-                          e.preventDefault();
-                          handleSelectSourceEvent(item);
-                        }}
-                      >
-                        <span>{item.event}</span>
-                        <span className={styles.comboboxCount}>
-                          {item.cardCount} cards (rank = 0)
-                        </span>
-                      </button>
-                    ))
+                    sourceEventOptions.map((item, idx) => {
+                      const isSelected = selectedSourceEventSet.has(item.event);
+                      return (
+                        <button
+                          key={item.event}
+                          type="button"
+                          role="option"
+                          aria-selected={isSelected}
+                          className={[
+                            styles.comboboxOption,
+                            idx === sourceHighlightIdx ? styles.comboboxOptionActive : '',
+                            isSelected ? styles.comboboxOptionSelected : ''
+                          ].filter(Boolean).join(' ')}
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            handleToggleSourceEvent(item);
+                          }}
+                        >
+                          <span className={styles.comboboxOptionLeft}>
+                            <span
+                              className={`${styles.comboboxCheckbox} ${isSelected ? styles.comboboxCheckboxChecked : ''}`.trim()}
+                              aria-hidden="true"
+                            >
+                              {isSelected ? '✓' : ''}
+                            </span>
+                            <span>{item.event}</span>
+                          </span>
+                          <span className={styles.comboboxCount}>
+                            {item.cardCount} cards (rank = 0)
+                          </span>
+                        </button>
+                      );
+                    })
                   )}
                 </div>
               ) : null}
             </div>
+            {selectedSourceEvents.length > 0 ? (
+              <div className={styles.sourceChipList} aria-label="Selected source events">
+                {selectedSourceEvents.map((evName) => (
+                  <span key={evName} className={styles.sourceChip}>
+                    <span>{evName}</span>
+                    {!isEdit ? (
+                      <button
+                        type="button"
+                        className={styles.sourceChipRemove}
+                        aria-label={`Remove ${evName}`}
+                        onClick={() => handleRemoveSourceEvent(evName)}
+                      >
+                        ×
+                      </button>
+                    ) : null}
+                  </span>
+                ))}
+              </div>
+            ) : null}
             {sourceError ? (
               <span className={styles.hint} style={{ color: '#fecaca' }}>{sourceError}</span>
-            ) : selectedSourceEvent ? (
+            ) : selectedSourceEvents.length > 0 ? (
               <span className={styles.hint}>
-                Selected source event: <strong>{selectedSourceEvent}</strong>
+                Selected <strong>{selectedSourceEvents.length}</strong> source event{selectedSourceEvents.length === 1 ? '' : 's'}
                 {isEdit ? ' (anchored to this series on revision updates; Reload Cards asks before replacing your pools)' : ''}
-                {playersLoading ? ' · loading cards...' : ` · ${rows.length} included, ${excludedEarlierCards.length} excluded from earlier drafts`}
+                {playersLoading ? ' · loading merged cards...' : ` · ${rows.length} included, ${excludedEarlierCards.length} excluded from earlier drafts`}
               </span>
             ) : (
               <span className={styles.hint}>
-                Pick an event to load deduplicated <code>rank = 0</code> cards automatically.
+                Check one or more events to load and merge deduplicated <code>rank = 0</code> cards automatically.
               </span>
             )}
           </div>
@@ -1874,7 +2043,30 @@ export default function CreateEventWizard({
           >
             Apply OVR cutoffs
           </button>
-          <div className={styles.decayControlCompact} style={{ marginLeft: 'auto' }}>
+          <div className={styles.searchControlCompact}>
+            <label htmlFor="pool-player-search" className={styles.label}>Search player</label>
+            <div className={styles.searchInputWrap}>
+              <input
+                id="pool-player-search"
+                type="text"
+                value={playerSearchQuery}
+                onChange={(e) => setPlayerSearchQuery(e.target.value)}
+                placeholder="Name, ID, pos, OVR, or sub-event..."
+                className={`${styles.input} ${styles.inputCompact}`}
+              />
+              {playerSearchQuery ? (
+                <button
+                  type="button"
+                  className={styles.searchClearBtn}
+                  aria-label="Clear player search"
+                  onClick={() => setPlayerSearchQuery('')}
+                >
+                  ×
+                </button>
+              ) : null}
+            </div>
+          </div>
+          <div className={styles.decayControlCompact}>
             <label htmlFor="pool-table-filter" className={styles.label}>Filter table</label>
             <select
               id="pool-table-filter"
@@ -1934,7 +2126,34 @@ export default function CreateEventWizard({
           <div className={styles.emptyState}>
             {rows.length === 0
               ? 'No players loaded yet. Select a source event above to populate Pool A, Pool B, and Pool C.'
-              : 'No players in the selected pool filter.'}
+              : playerSearchQuery.trim()
+                ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+                    <span>
+                      No players matching <strong>&ldquo;{playerSearchQuery.trim()}&rdquo;</strong>
+                      {poolFilter !== 'ALL' ? ` in Pool ${poolFilter}` : ''}.
+                    </span>
+                    <div className={styles.actionBar}>
+                      {poolFilter !== 'ALL' ? (
+                        <button
+                          type="button"
+                          className={`${styles.buttonSecondary} ${styles.buttonSmall}`}
+                          onClick={() => setPoolFilter('ALL')}
+                        >
+                          Search all pools
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        className={`${styles.buttonSecondary} ${styles.buttonSmall}`}
+                        onClick={() => setPlayerSearchQuery('')}
+                      >
+                        Clear search
+                      </button>
+                    </div>
+                  </div>
+                )
+                : 'No players in the selected pool filter.'}
           </div>
         ) : (
           <div className={styles.tableWrapper}>

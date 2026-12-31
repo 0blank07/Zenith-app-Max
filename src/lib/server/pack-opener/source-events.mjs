@@ -1,4 +1,4 @@
-import { buildCardIdentityKey } from '../../pack-opener/constants.mjs';
+import { buildCardIdentityKey, parseSourceEventNames } from '../../pack-opener/constants.mjs';
 import { getBlogPool } from '../blog/db.mjs';
 import { getPlayerSlugResolverPool } from '../player-seo-contract.mjs';
 import { buildCardSnapshot } from './card-snapshot.mjs';
@@ -126,31 +126,47 @@ export async function listSourcePlayerEvents({ query = '', limit = 30 } = {}, op
 }
 
 /**
- * Load deduped rank=0 players for a source event, flagging missing artwork
+ * Load deduped rank=0 players for one or more source events, flagging missing artwork
  * and auto-separating cards already published in earlier drafts of the same series.
  */
 export async function loadSourceEventPlayers(
-  { event, eventSeriesKey = '', draftLetter = '' } = {},
+  { event, events, eventSeriesKey = '', draftLetter = '' } = {},
   options = {}
 ) {
-  const trimmedEvent = typeof event === 'string' ? event.trim() : '';
-  if (!trimmedEvent) {
+  let eventNames = [];
+  if (Array.isArray(events)) {
+    eventNames = parseSourceEventNames(events);
+  } else if (Array.isArray(event)) {
+    eventNames = parseSourceEventNames(event);
+  } else if (typeof event === 'string' && event.trim()) {
+    eventNames = [event.trim()];
+  }
+
+  if (eventNames.length === 0) {
     throw makeSourceError(400, 'INVALID_EVENT', 'Source event name is required.');
   }
 
   const playerPool = resolvePlayerPool(options);
-  const playerResult = await playerPool.query(
-    `
+  const querySql = eventNames.length === 1
+    ? `
       SELECT *
       FROM player_stats
       WHERE rank = 0
         AND event = $1
       ORDER BY ovr DESC, date_added DESC NULLS LAST, player_id::text ASC
-    `,
-    [trimmedEvent]
-  );
+    `
+    : `
+      SELECT *
+      FROM player_stats
+      WHERE rank = 0
+        AND event = ANY($1::text[])
+      ORDER BY ovr DESC, date_added DESC NULLS LAST, player_id::text ASC
+    `;
+  const queryParams = eventNames.length === 1 ? [eventNames[0]] : [eventNames];
+  const playerResult = await playerPool.query(querySql, queryParams);
 
-  // Dedupe by playerId AND canonical card identity (collapses Tradable + Untradable twins).
+  // Dedupe by canonical card identity (collapses Tradable + Untradable twins)
+  // and then by playerId (prevents cross-sub-event duplicate player_ids).
   // Prefer complete artwork, then tradable card over untradable twin.
   const preferEntry = (existing, candidate) => {
     if (existing.missingArtwork && !candidate.missingArtwork) return candidate;
@@ -158,13 +174,18 @@ export async function loadSourceEventPlayers(
     if (existing.isUntradable && !candidate.isUntradable) return candidate;
     return existing;
   };
-  const dedupedMap = new Map();
+  const dedupedByIdentity = new Map();
   for (const row of playerResult.rows || []) {
     const entry = normalizePlayerEntry(row);
     if (!entry.playerId) continue;
     const key = buildCardIdentityKey(entry) || `id:${entry.playerId}`;
-    const existing = dedupedMap.get(key);
-    dedupedMap.set(key, existing ? preferEntry(existing, entry) : entry);
+    const existing = dedupedByIdentity.get(key);
+    dedupedByIdentity.set(key, existing ? preferEntry(existing, entry) : entry);
+  }
+  const dedupedMap = new Map();
+  for (const entry of dedupedByIdentity.values()) {
+    const existing = dedupedMap.get(entry.playerId);
+    dedupedMap.set(entry.playerId, existing ? preferEntry(existing, entry) : entry);
   }
 
   const earlierDraftMap = {};
